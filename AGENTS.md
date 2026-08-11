@@ -1,101 +1,73 @@
-# AGENTS.md — monorepo_scripts
+# Agent Guide
 
-## What this repo is
-Two Python CLIs that sit one directory above a compose project root:
-- `devstack/` — a Rich TUI **package** for a `docker-compose.yml` (launch/relaunch/stop per profile, restart a service, managed `/etc/hosts` block). The top-level `devstack.py` is a thin shim; `python -m devstack` is equivalent.
-- `hostctl/hostsctl.py` — sibling helper that rewrites a delimited block in the system hosts file (stdlib only).
+## Purpose
 
-Neither ships its own `docker-compose.yml`; the real compose file lives one level up at the project that uses these scripts. `test/samples/` ships two example compose files (Med2Go, PProFirst) used by the test scripts + configs.
+- `devstack/` is a Rich TUI for Docker Compose profiles; `devstack.py` and `python -m devstack` are equivalent entry points.
+- `hostctl/hostsctl.py` is a separate stdlib-only helper for a managed block in `/etc/hosts`.
+- Profiles and services come from the target Compose file. Do not duplicate them in tool code.
 
-## Setup
+## Quick Setup In Another Monorepo
 
-```bash
-# one-time
-uv venv .venv
-uv pip install --python .venv/bin/python -r requirements.txt
+The fastest integration is to place this tool directory beside the Compose file and add a project-specific `stack.yaml`:
+
+```text
+my-monorepo/
+├── docker-compose.yml
+├── .env
+├── stack.yaml
+└── tools/monorepo_scripts/   # this repository, or copied contents
 ```
 
-`devstack` has `rich` + `PyYAML` as hard deps (no fallback parser). `hostsctl.py` is stdlib-only. `requirements.txt` lists the runtime dependencies; there is no `pyproject.toml`.
+If the tool is nested at `tools/monorepo_scripts`, paths in `stack.yaml` are resolved relative to that tool directory:
 
-`build-essential`/`pip` is not available on this box; always go through `uv` for the venv.
+```yaml
+compose_file: ../../docker-compose.yml
+env_file: ../../.env
+port_clash:
+  message: "Only one profile may run at a time."
+refresh_interval: 5
+```
+
+For the least path confusion, co-locate `stack.yaml` with the scripts and use an absolute `STACK_CONFIG` path when invoking from elsewhere.
+
+```bash
+uv venv .venv
+uv pip install --python .venv/bin/python -r requirements.txt
+STACK_CONFIG=/path/to/stack.yaml .venv/bin/python devstack.py
+```
+
+`stack.yaml` supports `compose_file`, optional `env_file`, required `port_clash.message`, `refresh_interval` (dashboard polling seconds, default 5), and optional `hosts: {target_ip, entries}`. The hosts menu is hidden unless `hosts` is configured.
 
 ## Commands
 
 ```bash
-# lint (ruff is at /usr/bin/ruff, system-wide)
 ruff check devstack.py devstack/ hostctl/hostsctl.py
-
-# syntax check
 .venv/bin/python -m py_compile devstack.py devstack/*.py devstack/ui/*.py
-
-# quick sanity: read-only run that quits
 printf 'q\n' | ./test/run-example1.sh
 printf 'q\n' | ./test/run-example2.sh
-
-# run against a real compose file
-STACK_CONFIG=/path/to/your/stack.yaml .venv/bin/python devstack.py
-# or: STACK_CONFIG=/path/to/your/stack.yaml .venv/bin/python -m devstack
 ```
 
-`devstack` checks that `docker` is on PATH and the daemon is running; it exits with a red error if not. For a pure TUI smoke test (no docker), mock `check_prerequisites = lambda: None`.
+There is no dedicated test suite. Docker smoke tests require Docker Compose v2 and a running daemon; the sample scripts use `test/samples/` and `test/stack.example{1,2}.yaml`.
 
-## Config
+## Runtime Behavior
 
-`stack.yaml` (or `$STACK_CONFIG`) has only non-derivable settings:
-- `compose_file` — required, path to the docker compose file.
-- `env_file` (optional) — passed as `--env-file` to every `docker compose` invocation for `${VAR}` substitution.
-- `port_clash` — warning message shown when another profile is running.
-- `refresh_interval` (seconds, default 5) — controls dashboard state polling.
-- `hosts` (optional) — `{target_ip, entries}` enables the `hosts` sub-menu. Without it, the `hosts` entry is hidden.
+- The main menu manages each derived profile, restarts a selected service, stops everything, optionally manages hosts, or quits.
+- A profile submenu provides launch, relaunch (`down` then `up -d`), stop, and back.
+- Launch/relaunch checks for other running profiles and asks before stopping them or starting despite a possible port clash.
+- Interactive logs are intentionally not part of the TUI; recommend lazydocker instead.
+- Docker prerequisite failures exit with a red message. `hostctl` Apply/Remove use native elevation; Status is non-elevated.
 
-`$STACK_CONFIG` overrides the config path. The `test/stack.example{1,2}.yaml` files plus `test/run-example{1,2}.sh` are the canonical way to launch against a sample.
+## Architecture Constraints
 
-## devstack architecture
+- `devstack/app.py` owns polling, timed single-key input, action dispatch, and the one persistent alternate-screen Rich `Layout`.
+- `devstack/ui/layout.py` owns named layout regions. Update dashboard and menu regions in place; do not rebuild or replace the whole layout during refreshes.
+- `Live` uses explicit refreshes with `auto_refresh=False` to avoid mutating a Layout while Rich renders it. Keep Unix raw mode enabled before `select.select`, then always restore terminal settings.
+- Actions that prompt or spawn subprocesses stop `Live` first and restart it afterward. Do not print subprocess output into an active live display.
+- `AppContext(cfg, stack, state)` carries runtime data. Keep rendering free of Docker calls.
 
-Package layout (`devstack.py` is a thin shim over `devstack.app.main`):
+## Operational Gotchas
 
-```text
-devstack/
-├── __main__.py      # python -m devstack
-├── app.py           # lifecycle: Live loop + keyboard dispatch
-├── state.py         # AppState / ContainerState / AppContext dataclasses
-├── config.py        # stack.yaml -> Config (lazy singleton)
-├── compose.py       # derive_profiles / load_stack (Stack)
-├── docker.py        # compose command building, fetch_states, prerequisites
-├── actions.py       # launch / relaunch / stop / restart
-├── navigation.py    # menu_entries + menu level transitions
-├── hosts.py         # elevated /etc/hosts edits via hostctl
-└── ui/              # layout.py, dashboard.py, menu.py, styles.py
-```
-
-- All profiles and services are **derived** from the compose file's `profiles:` keys — never hardcoded. Services with no `profiles:` key are treated as unprofiled and joined into every discovered profile.
-- Menu is two-level: main menu lets the user pick a profile (`{profile} profile`) which opens a sub-menu (Launch / Relaunch / Stop / `q` Back). The main menu also offers restart and stop-all actions. The `hosts` entry opens a hosts sub-menu (Apply / Remove / Status). `q` in main quits.
-- State and rendering are **separated**: the main loop polls `docker.fetch_states` into `AppState.states`, then explicitly updates the pure `ui.layout` renderables. Everything threads through an `AppContext(cfg, stack, state)` rather than module globals — the only module-level singletons are the lazy `get_config()` and the shared `console`.
-- `Live` owns one persistent alternate-screen `Layout` with explicit refreshes. The main loop updates and repaints the dashboard layout region after each poll and the menu region after navigation. Actions that produce output or spawn subprocesses exit the Live context first; pure state transitions (profile switch, back-to-main) stay inside Live.
-- Each action that spawns docker (launch/relaunch/stop, restart, stop-all) is a no-op `run_attached` mock target for tests; mock `check_prerequisites` and `run_attached` to TUI-test without docker.
-
-## Elevated hosts edits
-
-`devstack` shells out to `hostctl/hostsctl.py` (`hostctl_path` next to it) for Apply/Remove, passing config via `--target-ip` / `--entry` on argv (no temp file). Elevation is per-OS, prompting the user with the **native** auth UI:
-
-- **Linux:** `pkexec` (polkit popup) if available, else `sudo` (terminal prompt).
-- **macOS:** `osascript -e 'do shell script "…" with administrator privileges'` (native popup).
-- **Windows:** `powershell Start-Process python -ArgumentList '…' -Verb RunAs -Wait -WindowStyle Hidden` (UAC popup, elevated child runs hidden).
-
-`Status` is always non-elevated. `pkexec` does **not** accept `--` as a command separator; don't add it.
-
-`hostsctl.py` also accepts its config inline (`--target-ip <ip> --entry name …`); falls back to reading `hostctl.json` from cwd for backward compatibility with the documented standalone usage.
-
-## Conventions
-
-- Ruff: keep `ruff check` green. Lambdas assigned to names trip E731 — use `def` inside loops instead.
-- Rich markup: keys in menu prompts use `[cyan][{key}][/cyan]` with `rich.markup.escape(...)` (literal `[q]` would be eaten as a style tag).
-- No comments added unless asked; no docstring bloat.
-- Keep dependency changes synchronized with `requirements.txt`.
-
-## Known gotchas
-
-- The repo does **not** contain a real `docker-compose.yml`; running `devstack.py` against the default `stack.yaml` (`compose_file: docker-compose.yml`) will `FileNotFoundError` at import time. Always point `STACK_CONFIG` at a config whose `compose_file` exists, or use the test scripts.
-- `example2.yml` references many `${VAR}` (POSTGRES_USER, REDIS_HOST_PORT, etc.) which `docker compose` warns about as "not set" unless `env_file` is supplied. `test/stack.example2.yaml` is wired to `test/samples/.env.example2`.
-- `check_prerequisites` exits hard if `docker info` fails — no graceful "no daemon" mode.
-- `print()` in `run_attached` writes a real newline after the `$ …` echo; don't replace with `console.print("")` (ANSI leaks under `Live`).
+- The default `stack.yaml` points at `docker-compose.yml`, which is intentionally absent here; use a config whose `compose_file` exists.
+- `env_file` must be configured when Compose uses `${VAR}` values that are not otherwise exported.
+- Use `uv` for environment setup; `requirements.txt` contains `rich` and `PyYAML`. There is no `pyproject.toml`.
+- `hostctl/hostsctl.py` accepts inline `--target-ip` and repeated `--entry` arguments, or falls back to `hostctl.json` in the current directory.
