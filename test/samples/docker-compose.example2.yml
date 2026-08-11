@@ -1,0 +1,308 @@
+# PProFirst local development stack.
+#
+# Builds each service from its own submodule Dockerfile and runs them on a
+# shared postgres / redis / elasticmq / minio network.  Host port mapping
+# mirrors the URL the frontend is hard-coded to call in dev
+# (apiUrl = http://localhost:8001) and the dev-server ports (4200).
+#
+# Usage:
+#   cp .env.dev.example .env.dev
+#   # Build the app images (backend + frontend). The dev profile is needed for
+#   # depends_on graph resolution; only services with a `build:` key are built.
+#   docker compose -f docker-compose.dev.yml --env-file=".env.dev" --profile dev build
+#   # One-time / after API changes: generate the KrakenD config from OpenAPI
+#   # and the self-signed TLS cert (both are `init` profile services).
+#   docker compose -f docker-compose.dev.yml --env-file=".env.dev" --profile init run --rm krakend-config-gen
+#   docker compose -f docker-compose.dev.yml --env-file=".env.dev" --profile init run --rm tls-gen
+#   docker compose -f docker-compose.dev.yml --env-file=".env.dev" --profile dev up
+#
+# Notes:
+# - The backend defines an SQS worker in the same repo.  The root Dockerfile
+#   only ships the API entrypoint, so the worker service below reuses the
+#   built image and overrides `command` with `worker_main.py` (the
+#   dedicated-container entrypoint — see nursing-home-backend/CLAUDE.md §8).
+# - The backend uses MinIO (S3-compatible) for object storage.
+# - The backend runs in staging mode so Auth0 JWTs are validated instead of
+#   using the local mock identity. Configure the Auth0 tenant in .env.dev.
+# - Run scripts/init_db.py manually the first time to apply schema.sql.
+
+name: pprofirst
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # ---------- shared infrastructure ----------
+
+  postgres:
+    profiles: ["dev"]
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      # PostgreSQL 18 stores its data under a version-specific path inside
+      # the new VOLUME (/var/lib/postgresql). The entrypoint defaults PGDATA
+      # to /var/lib/postgresql/18/docker; we set it explicitly so the value
+      # is visible to tooling and easy to bump on major upgrades (19, 20, …).
+      # Mount /var/lib/postgresql (not the inner path) so pg_upgrade --link
+      # can place the next major's cluster alongside the current one.
+      PGDATA: /var/lib/postgresql/18/docker
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      # Local-dev speedups: skip data-checksums (new default in 18 is ON) and
+      # skip syncing heap/index files during initdb. Safe for a throwaway dev
+      # cluster; never use these in staging/production.
+      POSTGRES_INITDB_ARGS: "--no-data-checksums --no-sync-data-files"
+    ports:
+      - "${POSTGRES_HOST_PORT}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+    logging: *default-logging
+
+  redis:
+    profiles: ["dev"]
+    image: redis:8-alpine
+    restart: unless-stopped
+    ports:
+      - "${REDIS_HOST_PORT}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+    logging: *default-logging
+
+  elasticmq:
+    profiles: ["dev"]
+    image: softwaremill/elasticmq-native:1.7.1
+    environment:
+      ELASTICMQ_OPTS: |
+        -Dnode-address=elasticmq
+        -Dconfig.file=/opt/elasticmq.conf
+    volumes:
+      - ./elasticmq.conf:/opt/elasticmq.conf:ro
+    ports:
+      - "${ELASTICMQ_HOST_PORT}:9324"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- 'http://localhost:9324/?Action=ListQueues&Version=2012-11-05' || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    logging: *default-logging
+
+  minio:
+    profiles: ["dev"]
+    image: minio/minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    ports:
+      - "${MINIO_API_HOST_PORT}:9000"
+      - "${MINIO_CONSOLE_HOST_PORT}:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    logging: *default-logging
+
+  krakend-config-gen:
+    profiles: ["init"]
+    image: pprofirst/nursing-home-backend:dev
+    restart: "no"
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        pip install -q pyyaml jinja2 &&
+        python scripts/openapi/export_openapi.py /config/openapi.json &&
+        cd /config && python /swagger2krakend/app.py -c /config/krakend-builder.yaml -o /config/krakend.json &&
+        echo "krakend config generated"
+    environment:
+      ENV: ${KRAKEND_GEN_ENV}
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_HOST: ${REDIS_HOST}
+      REDIS_PORT: "${REDIS_PORT}"
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      SQS_ENDPOINT_URL: ${SQS_ENDPOINT_URL}
+      SQS_QUEUE_URL: ${SQS_QUEUE_URL}
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL}
+      S3_PUBLIC_URL: ${S3_PUBLIC_URL}
+      S3_REGION: ${S3_REGION}
+      S3_BUCKET_NAME: ${S3_BUCKET_NAME}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      AWS_REGION: ${AWS_REGION}
+      AUDIT_HASH_PEPPER: ${AUDIT_HASH_PEPPER}
+    volumes:
+      - ./nursing-home-backend:/app
+      - ./krakend:/config
+      - ./docker/swagger2krakend:/swagger2krakend
+
+  krakend:
+    profiles: ["dev"]
+    image: krakend:2.13.8
+    restart: unless-stopped
+    command: ["run", "-c", "/etc/krakend/krakend.json"]
+    volumes:
+      - ./krakend/krakend.json:/etc/krakend/krakend.json:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/__health"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    logging: *default-logging
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.krakend.rule: Host(`${HOST_API}`)
+      traefik.http.routers.krakend.entrypoints: websecure
+      traefik.http.routers.krakend.tls: "true"
+      traefik.http.services.krakend.loadbalancer.server.port: "8080"
+
+  tls-gen:
+    profiles: ["init"]
+    image: alpine:3.20
+    restart: "no"
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        apk add --no-cache openssl >/dev/null &&
+        if [ ! -f /certs/pprofirst.local.pem ]; then
+          openssl req -x509 -newkey rsa:2048 -nodes \
+            -keyout /certs/pprofirst.local-key.pem \
+            -out /certs/pprofirst.local.pem -days 3650 \
+            -subj "/CN=*.${TLS_DOMAIN}" \
+            -addext "subjectAltName=DNS:${TLS_DOMAIN},DNS:*.${TLS_DOMAIN}"
+        fi
+        echo "TLS cert ready"
+    volumes:
+      - traefik_tls:/certs
+
+  traefik:
+    profiles: ["dev"]
+    image: traefik:v3
+    restart: unless-stopped
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --providers.file.filename=/etc/traefik/dynamic.yml
+      - --entrypoints.web.address=:80
+      - --entrypoints.websecure.address=:443
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      - --api.dashboard=false
+      - --accesslog=true
+    ports:
+      - "${TRAEFIK_HTTP_PORT}:80"
+      - "${TRAEFIK_HTTPS_PORT}:443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - traefik_tls:/tls:ro
+      - ./docker/tls/dynamic.yml:/etc/traefik/dynamic.yml:ro
+    logging: *default-logging
+    depends_on:
+      krakend:
+        condition: service_started
+      nursing-home-frontend:
+        condition: service_started
+
+  # ---------- nursing-home ----------
+
+  nursing-home-backend:
+    profiles: ["dev", "build"]
+    build:
+      context: ./nursing-home-backend
+    image: pprofirst/nursing-home-backend:dev
+    environment:
+      ENV: ${ENV}
+      WORKER_ENABLED: ${WORKER_ENABLED}
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_HOST: ${REDIS_HOST}
+      REDIS_PORT: ${REDIS_PORT}
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      SQS_ENDPOINT_URL: ${SQS_ENDPOINT_URL}
+      SQS_QUEUE_URL: ${SQS_QUEUE_URL}
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL}
+      S3_PUBLIC_URL: ${S3_PUBLIC_URL}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      ALLOW_ORIGIN: ${ALLOW_ORIGIN}
+      APP_FRONTEND_URL: ${APP_FRONTEND_URL}
+      AUDIT_HASH_PEPPER: ${AUDIT_HASH_PEPPER}
+    env_file:
+      - ./.env.dev
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      elasticmq:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/liveness', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    logging: *default-logging
+
+  nursing-home-backend-worker:
+    profiles: ["dev"]
+    image: pprofirst/nursing-home-backend:dev
+    command: ["python", "worker_main.py"]
+    environment:
+      ENV: ${ENV}
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_HOST: ${REDIS_HOST}
+      REDIS_PORT: ${REDIS_PORT}
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      SQS_ENDPOINT_URL: ${SQS_ENDPOINT_URL}
+      SQS_QUEUE_URL: ${SQS_QUEUE_URL}
+      AUDIT_HASH_PEPPER: ${AUDIT_HASH_PEPPER}
+    env_file:
+      - ./.env.dev
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      elasticmq:
+        condition: service_healthy
+      nursing-home-backend:
+        condition: service_started
+    logging: *default-logging
+
+  nursing-home-frontend:
+    profiles: ["dev", "build"]
+    build:
+      context: ./nursing-home-frontend
+      args:
+        BUILD_CONFIGURATION: ${BUILD_CONFIGURATION}
+    image: pprofirst/nursing-home-frontend:dev
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.frontend.rule: Host(`${HOST_APP}`)
+      traefik.http.routers.frontend.entrypoints: websecure
+      traefik.http.routers.frontend.tls: "true"
+      traefik.http.services.frontend.loadbalancer.server.port: "80"
+    logging: *default-logging
+    depends_on:
+      - nursing-home-backend
+
+volumes:
+  pgdata:
+  minio_data:
+  traefik_tls:

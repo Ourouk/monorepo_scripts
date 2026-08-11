@@ -1,0 +1,348 @@
+name: med2go
+
+# =============================================================================
+# Med2Go local stack — mirrors the production security model:
+#
+#   browser ──► app-frontend (nginx SPA)          http://localhost:4200
+#         └────► krakend (Auth0 JWT validation,   http://localhost:8080
+#                injects X-User-* headers)  ──► app-backend:8000 (NOT published)
+#                                                 ├─► db (postgres:18)
+#                                                 └─► redis
+#
+# The backend validates no JWTs and refuses mock auth inside containers, so it
+# is only reachable through the gateway (same contract as staging/production).
+#
+# docker/krakend/krakend.json is refreshed explicitly with the `init` profile:
+#   doc-gen            exports the backend's OpenAPI spec (openapi.json)
+#   krakend-config-gen turns it into krakend.json via docker/swagger2krakend
+# (KrakenD CE has no catch-all routing — every route must be declared).
+# The merged local/staging-like runtime uses the `dev` profile:
+#   docker compose --profile init up --build
+#   docker compose --profile dev up -d --force-recreate
+# The isolated merged E2E runtime uses the `e2e` profile. It intentionally
+# publishes the same browser-facing ports as dev, so the two profiles must not
+# run at the same time.
+#
+# One-time manual step: in the Auth0 dev tenant dashboard
+# (dev-we1ciixrq7bxn6xb.eu.auth0.com, client mVU7kaOSnLsE6927YAiMkzffceFUDsh1)
+# add http://localhost:4200 to Allowed Callback URLs, Allowed Logout URLs and
+# Allowed Web Origins — same TODO as in app-frontend's environment.stagging.ts.
+# =============================================================================
+
+x-backend-build: &backend-build
+  context: ./app-backend
+
+x-backend-env: &backend-env
+  ENV: local # docs enabled + Auth0/email onboarding mocks; ALLOW_MOCK_AUTH stays false → gateway-header auth
+  DATABASE_URL: postgresql+asyncpg://postgres:postgres@db:5432/pharma
+  REDIS_HOST: redis
+  REDIS_PORT: 6379
+  # Browser↔API CORS is owned by KrakenD. This value intentionally never matches
+  # a real browser Origin, so the backend adds no duplicate CORS headers.
+  ALLOW_ORIGIN: http://app-frontend
+  # Public origin of the gateway, used to build the calendar-feed URLs nurses subscribe to.
+  CALENDAR_FEED_BASE_URL: http://localhost:8080
+
+services:
+  db:
+    profiles: [dev]
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: pharma
+    volumes:
+      # postgres:18+ stores data in a versioned subdir and asks for a single
+      # mount at /var/lib/postgresql (pg_upgrade --link friendly).
+      - pgdata:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:5432:5432" # host tooling only (alembic, psql); not used by the stack
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d pharma"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  redis:
+    profiles: [dev]
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  # Alembic runs out-of-band (never on app startup — see app-backend/README.md).
+  migrate:
+    profiles: [dev]
+    build: *backend-build
+    image: med2go/app-backend:local
+    # python -m puts WORKDIR (/app) on sys.path — the bare `alembic` console
+    # script does not, and migrations/env.py does `import main`.
+    command: ["python", "-m", "alembic", "upgrade", "head"]
+    environment: *backend-env
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app-backend:
+    profiles: [dev]
+    build: *backend-build
+    image: med2go/app-backend:local
+    restart: unless-stopped
+    environment: *backend-env
+    # Deliberately NO published port — mirrors production: the backend is only
+    # reachable through the gateway, which is what makes the X-User-* headers
+    # trustworthy. Reach the API via http://localhost:8080 (krakend).
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      # python:slim has no curl — use stdlib urllib against the liveness probe.
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/liveness')",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+  # One-shot: export the backend's OpenAPI spec (input for swagger2krakend).
+  # scripts/ is dockerignored in the backend image, hence the bind mount.
+  doc-gen:
+    profiles: [init]
+    build: *backend-build
+    image: med2go/app-backend:local
+    command: ["python", "scripts/openapi/export_openapi.py", "/config/openapi.json"]
+    environment: *backend-env
+    restart: "no"
+    volumes:
+      - ./app-backend/scripts:/app/scripts:ro
+      - ./docker/krakend:/config
+
+  # One-shot: generate krakend.json from the OpenAPI spec + krakend-builder.yaml.
+  krakend-config-gen:
+    profiles: [init]
+    build: ./docker/swagger2krakend
+    image: med2go/swagger2krakend:local
+    working_dir: /config
+    command: ["python3", "-u", "/app/app.py", "-c", "/config/krakend-builder.yaml", "-o", "/config/krakend.json"]
+    restart: "no"
+    volumes:
+      - ./docker/krakend:/config
+    depends_on:
+      doc-gen:
+        condition: service_completed_successfully
+
+  krakend:
+    profiles: [dev]
+    image: krakend:2.13.8
+    restart: unless-stopped
+    command: ["run", "-c", "/etc/krakend/krakend.json"]
+    volumes:
+      - ./docker/krakend/krakend.json:/etc/krakend/krakend.json:ro
+    ports:
+      - "8080:8080"
+    depends_on:
+      app-backend:
+        condition: service_healthy
+
+  app-frontend:
+    profiles: [dev]
+    build:
+      context: ./app-frontend
+      dockerfile: Dockerfile.local # builds --configuration=local → src/environments/environment.local.ts
+    image: med2go/app-frontend:local
+    restart: unless-stopped
+    ports:
+      - "4200:80"
+    depends_on:
+      krakend:
+        condition: service_started
+
+  # ---------------------------------------------------------------------------
+  # Isolated merged E2E stack
+  # ---------------------------------------------------------------------------
+  # E2E has its own database, Redis, Medipim mock, generated gateway config,
+  # and frontend/backend containers. The aliases keep the merged stack's
+  # internal names stable without sharing any dev state or volumes.
+  e2e-database:
+    profiles: [e2e]
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: med2go
+      POSTGRES_PASSWORD: med2go_local
+      POSTGRES_DB: med2go
+    volumes:
+      - e2e-pgdata:/var/lib/postgresql/data
+      - ./docker/e2e-merged/seed/merged_data.sql:/docker-entrypoint-initdb.d/01-merged-seed.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U med2go -d med2go"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  e2e-redis:
+    profiles: [e2e]
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  e2e-medipim-database:
+    profiles: [e2e]
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: med2go_medipim
+      POSTGRES_PASSWORD: medipim_local
+      POSTGRES_DB: med2go_medipim
+    volumes:
+      - e2e-medipim-pgdata:/var/lib/postgresql/data
+      - ./docker/e2e-merged/e2e-deployment/medipim_mock/scripts/sql/schema_mock.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U med2go_medipim -d med2go_medipim"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  e2e-medipim:
+    profiles: [e2e]
+    build:
+      context: ./docker/e2e-merged/e2e-deployment/medipim_mock
+      dockerfile: Dockerfile
+    environment:
+      ENV: staging
+      DATABASE_URL: postgresql+asyncpg://med2go_medipim:medipim_local@e2e-medipim-database:5432/med2go_medipim
+      ALLOW_ORIGIN: http://e2e-frontend
+    depends_on:
+      e2e-medipim-database:
+        condition: service_healthy
+
+  e2e-backend:
+    profiles: [e2e]
+    build: *backend-build
+    image: med2go/app-backend:e2e
+    restart: unless-stopped
+    command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+    environment:
+      ENV: staging
+      DATABASE_URL: postgresql+asyncpg://med2go:med2go_local@e2e-database:5432/med2go
+      MIGRATION_DATABASE_URL: postgresql+asyncpg://med2go:med2go_local@e2e-database:5432/med2go
+      REDIS_HOST: e2e-redis
+      REDIS_PORT: 6379
+      AUTH0_DOMAIN: dev-we1ciixrq7bxn6xb.eu.auth0.com
+      AUTH0_AUDIENCE: https://api.med2go.be
+      AUTH0_CLIENT_ID: mVU7kaOSnLsE6927YAiMkzffceFUDsh1
+      ALLOW_ORIGIN: http://e2e-frontend
+      CALENDAR_FEED_BASE_URL: http://localhost:8080
+      MEDIPIM_URL: http://e2e-medipim:8003
+    volumes:
+      - ./app-backend/scripts:/app/scripts:ro
+      - ./docker/e2e-merged/seed:/seed:ro
+    depends_on:
+      e2e-database:
+        condition: service_healthy
+      e2e-redis:
+        condition: service_healthy
+      e2e-medipim:
+        condition: service_started
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/liveness', timeout=2)",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 40s
+
+  e2e-doc-gen:
+    profiles: [e2e]
+    build: *backend-build
+    image: med2go/app-backend:e2e
+    environment:
+      ENV: local
+      DATABASE_URL: postgresql+asyncpg://med2go:med2go_local@e2e-database:5432/med2go
+      REDIS_HOST: e2e-redis
+      REDIS_PORT: 6379
+      ALLOW_ORIGIN: http://e2e-frontend
+    volumes:
+      - ./app-backend/scripts:/app/scripts:ro
+      - ./docker/krakend/e2e:/config
+    command: ["python", "scripts/openapi/export_openapi.py", "/config/openapi.json"]
+    restart: "no"
+
+  e2e-krakend-config-gen:
+    profiles: [e2e]
+    build: ./docker/swagger2krakend
+    image: med2go/swagger2krakend:e2e
+    working_dir: /config
+    command: ["python3", "-u", "/app/app.py", "-c", "/config/krakend-builder.yaml", "-o", "/config/krakend.json"]
+    volumes:
+      - ./docker/krakend/e2e:/config
+    restart: "no"
+    depends_on:
+      e2e-doc-gen:
+        condition: service_completed_successfully
+
+  e2e-krakend:
+    profiles: [e2e]
+    image: krakend:2.13.8
+    restart: unless-stopped
+    command: ["run", "-c", "/etc/krakend/krakend.json"]
+    volumes:
+      - ./docker/krakend/e2e/krakend.json:/etc/krakend/krakend.json:ro
+    ports:
+      - "8080:8080"
+    networks:
+      default:
+        aliases:
+          - app-backend
+    depends_on:
+      e2e-krakend-config-gen:
+        condition: service_completed_successfully
+      e2e-backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/__health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  e2e-frontend:
+    profiles: [e2e]
+    build:
+      context: ./app-frontend
+      dockerfile: Dockerfile.local
+    image: med2go/app-frontend:e2e
+    restart: unless-stopped
+    ports:
+      - "4200:80"
+    networks:
+      default:
+        aliases:
+          - app-frontend
+    depends_on:
+      e2e-krakend:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  e2e-pgdata:
+  e2e-medipim-pgdata:

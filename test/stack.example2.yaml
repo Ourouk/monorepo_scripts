@@ -1,0 +1,13 @@
+# Test config for stack.py — drives the PProFirst sample compose file.
+# Use via: STACK_CONFIG=test/stack.example2.yaml python3 stack.py
+compose_file: test/samples/docker-compose.example2.yml
+env_file: test/samples/.env.example2
+port_clash:
+  message: "Test sample 2: profiles may publish the same host ports (test only)."
+refresh_interval: 5
+
+hosts:
+  target_ip: 127.0.0.1
+  entries:
+    - api.pprofirst.test
+    - app.pprofirst.test

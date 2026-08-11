@@ -1,0 +1,14 @@
+# Test config for stack.py — drives the Med2Go sample compose file.
+# Use via: STACK_CONFIG=test/stack.example1.yaml python3 stack.py
+compose_file: test/samples/docker-compose.example1.yml
+env_file: test/samples/.env.example1
+port_clash:
+  message: "Test sample 1: profiles may publish the same host ports (test only)."
+refresh_interval: 5
+
+hosts:
+  target_ip: 127.0.0.1
+  entries:
+    - e2e-frontend.local
+    - e2e-backend.local
+    - krakend.local
