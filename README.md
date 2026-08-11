@@ -16,6 +16,8 @@ uv pip install --python .venv/bin/python -r requirements.txt
 
 `devstack.py` has `rich` + `PyYAML` as hard dependencies. `hostsctl.py` is stdlib-only.
 
+For interactive container logs, use [lazydocker](https://github.com/jesseduffield/lazydocker).
+
 ## Run
 
 ```bash
