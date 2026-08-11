@@ -1,8 +1,8 @@
 # AGENTS.md — monorepo_scripts
 
 ## What this repo is
-Two standalone Python CLIs that sit one directory above a compose project root:
-- `devstack.py` — Rich TUI for a `docker-compose.yml` (launch/relaunch/stop per profile, logs, restart a service, managed `/etc/hosts` block).
+Two Python CLIs that sit one directory above a compose project root:
+- `devstack/` — a Rich TUI **package** for a `docker-compose.yml` (launch/relaunch/stop per profile, logs, restart a service, managed `/etc/hosts` block). The top-level `devstack.py` is a thin shim; `python -m devstack` is equivalent.
 - `hostctl/hostsctl.py` — sibling helper that rewrites a delimited block in the system hosts file (stdlib only).
 
 Neither ships its own `docker-compose.yml`; the real compose file lives one level up at the project that uses these scripts. `test/samples/` ships two example compose files (Med2Go, PProFirst) used by the test scripts + configs.
@@ -15,7 +15,7 @@ uv venv .venv
 uv pip install --python .venv/bin/python rich pyyaml
 ```
 
-`devstack.py` has `rich` + `PyYAML` as hard deps (no fallback parser). `hostsctl.py` is stdlib-only. No `requirements.txt` / `pyproject.toml` — the venv is the manifest.
+`devstack` has `rich` + `PyYAML` as hard deps (no fallback parser). `hostsctl.py` is stdlib-only. No `requirements.txt` / `pyproject.toml` — the venv is the manifest.
 
 `build-essential`/`pip` is not available on this box; always go through `uv` for the venv.
 
@@ -23,10 +23,10 @@ uv pip install --python .venv/bin/python rich pyyaml
 
 ```bash
 # lint (ruff is at /usr/bin/ruff, system-wide)
-ruff check devstack.py hostctl/hostsctl.py
+ruff check devstack.py devstack/ hostctl/hostsctl.py
 
 # syntax check
-.venv/bin/python -m py_compile devstack.py hostctl/hostsctl.py
+.venv/bin/python -m py_compile devstack.py devstack/*.py devstack/ui/*.py
 
 # quick sanity: read-only run that quits
 printf 'q\n' | ./test/run-example1.sh
@@ -34,9 +34,10 @@ printf 'q\n' | ./test/run-example2.sh
 
 # run against a real compose file
 STACK_CONFIG=/path/to/your/stack.yaml .venv/bin/python devstack.py
+# or: STACK_CONFIG=/path/to/your/stack.yaml .venv/bin/python -m devstack
 ```
 
-`devstack.py` checks that `docker` is on PATH and the daemon is running; it exits with a red error if not. For a pure TUI smoke test (no docker), mock `check_prerequisites = lambda: None`.
+`devstack` checks that `docker` is on PATH and the daemon is running; it exits with a red error if not. For a pure TUI smoke test (no docker), mock `check_prerequisites = lambda: None`.
 
 ## Config
 
@@ -49,16 +50,33 @@ STACK_CONFIG=/path/to/your/stack.yaml .venv/bin/python devstack.py
 
 `$STACK_CONFIG` overrides the config path. The `test/stack.example{1,2}.yaml` files plus `test/run-example{1,2}.sh` are the canonical way to launch against a sample.
 
-## Stack.py architecture
+## devstack architecture
+
+Package layout (`devstack.py` is a thin shim over `devstack.app.main`):
+
+```text
+devstack/
+├── __main__.py      # python -m devstack
+├── app.py           # lifecycle: Live loop + keyboard dispatch
+├── state.py         # AppState / ContainerState / AppContext dataclasses
+├── config.py        # stack.yaml -> Config (lazy singleton)
+├── compose.py       # derive_profiles / load_stack (Stack)
+├── docker.py        # compose command building, fetch_states, prerequisites
+├── actions.py       # launch / relaunch / stop / logs / restart
+├── navigation.py    # menu_entries + menu level transitions
+├── hosts.py         # elevated /etc/hosts edits via hostctl
+└── ui/              # layout.py, dashboard.py, menu.py, styles.py
+```
 
 - All profiles and services are **derived** from the compose file's `profiles:` keys — never hardcoded. Services with no `profiles:` key are treated as unprofiled and joined into every discovered profile.
 - Menu is two-level: main menu lets the user pick a profile (`{profile} profile`) which opens a sub-menu (Launch / Relaunch / Stop / `q` Back). The `hosts` entry opens a hosts sub-menu (Apply / Remove / Status). `q` in main quits.
-- `Live` with `get_renderable` + `refresh_per_second` runs the dashboard auto-refresh. Actions that produce output or spawn subprocesses exit the Live context first (they are *not* `_inside_live`); pure state transitions (profile switch, back-to-main) stay inside Live.
+- State and rendering are **separated**: the main loop polls `docker.fetch_states` into `AppState.states`, then explicitly updates the pure `ui.layout.render_layout` result. Everything threads through an `AppContext(cfg, stack, state)` rather than module globals — the only module-level singletons are the lazy `get_config()` and the shared `console`.
+- `Live` owns repainting of the current renderable, while timed input lets the main loop replace it after each poll. Actions that produce output or spawn subprocesses exit the Live context first; pure state transitions (profile switch, back-to-main) stay inside Live.
 - Each action that spawns docker (launch/relaunch/stop, logs, restart, stop-all) is a no-op `run_attached` mock target for tests; mock `check_prerequisites` and `run_attached` to TUI-test without docker.
 
 ## Elevated hosts edits
 
-`devstack.py` shells out to `hostctl/hostsctl.py` (`hostctl_path` next to it) for Apply/Remove, passing config via `--target-ip` / `--entry` on argv (no temp file). Elevation is per-OS, prompting the user with the **native** auth UI:
+`devstack` shells out to `hostctl/hostsctl.py` (`hostctl_path` next to it) for Apply/Remove, passing config via `--target-ip` / `--entry` on argv (no temp file). Elevation is per-OS, prompting the user with the **native** auth UI:
 
 - **Linux:** `pkexec` (polkit popup) if available, else `sudo` (terminal prompt).
 - **macOS:** `osascript -e 'do shell script "…" with administrator privileges'` (native popup).

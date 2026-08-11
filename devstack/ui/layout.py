@@ -1,0 +1,48 @@
+"""Top-level layout: title, dashboard, menu panel and the hint line.
+
+`render_layout` is pure — the docker states it renders are fetched by the
+application loop and passed in via `ctx.state`, not queried here.
+"""
+
+from __future__ import annotations
+
+import os
+
+from rich.layout import Layout
+from rich.markup import escape
+from rich.panel import Panel
+
+from ..config import ROOT
+from ..navigation import menu_entries
+from ..state import AppContext
+from .dashboard import render_dashboard
+from .menu import render_menu_panel
+
+
+def render_title(ctx: AppContext) -> Panel:
+    compose = os.path.relpath(ctx.cfg.compose_file, ROOT)
+    config = os.path.relpath(ctx.cfg.config_path, ROOT)
+    return Panel(
+        f"[bold white]{escape(ctx.stack.name)}[/bold white]\n[dim]compose: {escape(compose)}  ·  config: {escape(config)}[/dim]",
+        border_style="blue",
+    )
+
+
+def render_layout(ctx: AppContext) -> Layout:
+    """Compose the full screen, pinning header/menu/footer so the Actions menu
+    is always visible even when the dashboard would overflow the terminal."""
+    level = ctx.state.menu_level
+    menu = render_menu_panel(ctx, level)
+
+    layout = Layout()
+    layout.split_column(
+        Layout(render_title(ctx), name="header", size=3),
+        Layout(render_dashboard(ctx.stack, ctx.state.states), name="body", ratio=1, minimum_size=1),
+        Layout(menu, name="menu", size=len(menu_entries(ctx, level)) + 2),
+        Layout(
+            "[dim]Keys are case-insensitive · Ctrl+C exits · status refreshes automatically[/dim]",
+            name="footer",
+            size=1,
+        ),
+    )
+    return layout

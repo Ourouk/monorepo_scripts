@@ -1,8 +1,8 @@
 # monorepo_scripts
 
-Two standalone Python CLIs that sit one directory above a compose project root:
+Two Python CLIs that sit one directory above a compose project root:
 
-- **`devstack.py`** — Rich TUI for a `docker-compose.yml`. Launches / relaunches / stops each derived profile, follows logs, restarts individual services, and (optionally) manages a managed block in `/etc/hosts`. Profiles and services are derived from each service's `profiles:` key — nothing is hardcoded.
+- **`devstack/`** — a Rich TUI package for a `docker-compose.yml`. Launches / relaunches / stops each derived profile, follows logs, restarts individual services, and (optionally) manages a managed block in `/etc/hosts`. Profiles and services are derived from each service's `profiles:` key — nothing is hardcoded. The top-level `devstack.py` is a thin shim over the package.
 - **`hostctl/hostsctl.py`** — sibling helper that rewrites a delimited block in the system hosts file. Stdlib only.
 
 Neither ships its own `docker-compose.yml`; the real compose file lives one level up at the project that uses these scripts.
@@ -25,6 +25,7 @@ uv pip install --python .venv/bin/python rich pyyaml
 
 # Against your own project
 STACK_CONFIG=/path/to/your/stack.yaml .venv/bin/python devstack.py
+# or: STACK_CONFIG=... .venv/bin/python -m devstack
 ```
 
 The `stack.yaml` (or `$STACK_CONFIG`) file holds only non-derivable settings — `compose_file`, optional `env_file`, `port_clash`, `refresh_interval`, optional `hosts:` block.

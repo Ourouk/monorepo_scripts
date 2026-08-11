@@ -8,11 +8,6 @@ compose_file: docker-compose.yml
 # Optional env file for ${VAR} substitution inside the compose file.
 # env_file: .env
 
-# Display endpoints shown in the dashboard and success messages.
-urls:
-  frontend: "http://localhost:4200"
-  api: "http://localhost:8080"
-
 port_clash:
   message: "Profiles may publish the same host ports and must not run at the same time (see the compose file header)."
 
