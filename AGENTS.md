@@ -45,7 +45,7 @@ STACK_CONFIG=/path/to/your/stack.yaml .venv/bin/python devstack.py
 - `compose_file` — required, path to the docker compose file.
 - `env_file` (optional) — passed as `--env-file` to every `docker compose` invocation for `${VAR}` substitution.
 - `port_clash` — warning message shown when another profile is running.
-- `refresh_interval` (seconds, default 5) — drives the rich `Live` auto-refresh.
+- `refresh_interval` (seconds, default 5) — controls dashboard state polling.
 - `hosts` (optional) — `{target_ip, entries}` enables the `hosts` sub-menu. Without it, the `hosts` entry is hidden.
 
 `$STACK_CONFIG` overrides the config path. The `test/stack.example{1,2}.yaml` files plus `test/run-example{1,2}.sh` are the canonical way to launch against a sample.
@@ -70,8 +70,8 @@ devstack/
 
 - All profiles and services are **derived** from the compose file's `profiles:` keys — never hardcoded. Services with no `profiles:` key are treated as unprofiled and joined into every discovered profile.
 - Menu is two-level: main menu lets the user pick a profile (`{profile} profile`) which opens a sub-menu (Launch / Relaunch / Stop / `q` Back). The `hosts` entry opens a hosts sub-menu (Apply / Remove / Status). `q` in main quits.
-- State and rendering are **separated**: the main loop polls `docker.fetch_states` into `AppState.states`, then explicitly updates the pure `ui.layout.render_layout` result. Everything threads through an `AppContext(cfg, stack, state)` rather than module globals — the only module-level singletons are the lazy `get_config()` and the shared `console`.
-- `Live` owns repainting of the current renderable, while timed input lets the main loop replace it after each poll. Actions that produce output or spawn subprocesses exit the Live context first; pure state transitions (profile switch, back-to-main) stay inside Live.
+- State and rendering are **separated**: the main loop polls `docker.fetch_states` into `AppState.states`, then explicitly updates the pure `ui.layout` renderables. Everything threads through an `AppContext(cfg, stack, state)` rather than module globals — the only module-level singletons are the lazy `get_config()` and the shared `console`.
+- `Live` owns one persistent alternate-screen `Layout` with explicit refreshes. The main loop updates and repaints the dashboard layout region after each poll and the menu region after navigation. Actions that produce output or spawn subprocesses exit the Live context first; pure state transitions (profile switch, back-to-main) stay inside Live.
 - Each action that spawns docker (launch/relaunch/stop, logs, restart, stop-all) is a no-op `run_attached` mock target for tests; mock `check_prerequisites` and `run_attached` to TUI-test without docker.
 
 ## Elevated hosts edits

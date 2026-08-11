@@ -13,7 +13,7 @@ from .docker import check_prerequisites, fetch_states
 from .input import pause, read_key
 from .navigation import menu_entries
 from .state import AppContext, AppState
-from .ui.layout import render_layout
+from .ui.layout import render_layout, update_dashboard, update_menu
 
 
 def main() -> None:
@@ -23,20 +23,25 @@ def main() -> None:
 
     state = AppState()
     ctx = AppContext(cfg=cfg, stack=stack, state=state)
-    refresh_per_second = 1.0 / cfg.refresh_interval
     state.states = fetch_states(cfg, stack.profiles)
     next_poll = time.monotonic() + cfg.refresh_interval
+    layout = render_layout(ctx)
 
     with Live(
-        render_layout(ctx),
+        layout,
         console=console,
-        auto_refresh=True,
-        refresh_per_second=refresh_per_second,
+        screen=True,
+        auto_refresh=False,
         vertical_overflow="crop",
     ) as live:
-        def refresh_view(*, refresh: bool = False) -> None:
+        def refresh_dashboard() -> None:
             state.states = fetch_states(cfg, stack.profiles)
-            live.update(render_layout(ctx), refresh=refresh)
+            update_dashboard(ctx, layout)
+            live.refresh()
+
+        def refresh_menu() -> None:
+            update_menu(ctx, layout)
+            live.refresh()
 
         while True:
             try:
@@ -46,7 +51,7 @@ def main() -> None:
                 return
 
             if choice is None:
-                refresh_view()
+                refresh_dashboard()
                 next_poll = time.monotonic() + cfg.refresh_interval
                 continue
 
@@ -71,7 +76,8 @@ def main() -> None:
                     pause()
                 finally:
                     live.start(refresh=True)
-                    refresh_view(refresh=True)
+                    refresh_dashboard()
+                    live.refresh()
             else:
                 fn()
-                refresh_view(refresh=True)
+                refresh_menu()

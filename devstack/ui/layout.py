@@ -46,3 +46,13 @@ def render_layout(ctx: AppContext) -> Layout:
         ),
     )
     return layout
+
+
+def update_dashboard(ctx: AppContext, layout: Layout) -> None:
+    layout["body"].update(render_dashboard(ctx.stack, ctx.state.states))
+
+
+def update_menu(ctx: AppContext, layout: Layout) -> None:
+    level = ctx.state.menu_level
+    layout["menu"].update(render_menu_panel(ctx, level))
+    layout["menu"].size = len(menu_entries(ctx, level)) + 2

@@ -34,11 +34,11 @@ def read_key(timeout: float | None = None) -> str | None:
         import tty
 
         fd = sys.stdin.fileno()
-        if timeout is not None and not select.select([sys.stdin], [], [], timeout)[0]:
-            return None
         old = termios.tcgetattr(fd)
         try:
             tty.setraw(fd)
+            if timeout is not None and not select.select([fd], [], [], timeout)[0]:
+                return None
             ch = sys.stdin.read(1)
         finally:
             termios.tcsetattr(fd, termios.TCSADRAIN, old)
