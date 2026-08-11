@@ -29,7 +29,7 @@ def run_attached(cfg: Config, cmd: list[str]) -> int:
     print()
     try:
         return subprocess.call(cmd, cwd=ROOT)
-    except KeyboardInterrupt:  # Ctrl+C during logs/attached up — back to menu
+    except KeyboardInterrupt:  # Ctrl+C during an attached command — back to menu
         print()
         return 130
 

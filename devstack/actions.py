@@ -1,4 +1,4 @@
-"""Compose actions: launch / relaunch / stop profiles, logs, restart services."""
+"""Compose actions: launch / relaunch / stop profiles and restart services."""
 
 from __future__ import annotations
 
@@ -49,23 +49,6 @@ def stop_profile(ctx: AppContext, profile: str) -> None:
 
 def stop_all(ctx: AppContext) -> None:
     docker.run_attached(ctx.cfg, docker.compose_cmd(ctx.cfg, "down"))
-
-
-def follow_logs(ctx: AppContext) -> None:
-    stack = ctx.stack
-    choices = [(f"All {p} services", p) for p in stack.profiles]
-    choices += [
-        (f"{s}  [dim]({p})[/dim]", s)
-        for p in stack.profiles
-        for s in stack.profile_services[p]
-    ]
-    target = choose(choices, "Follow logs for")
-    if target is None:
-        return
-    profile = target if target in stack.profiles else _profile_for_service(stack, target)
-    services = [] if target in stack.profiles else [target]
-    console.print("[dim]Streaming logs — Ctrl+C returns to the menu.[/dim]")
-    docker.run_attached(ctx.cfg, compose_for(ctx.cfg, profile, "logs", "-f", "--tail=200", *services))
 
 
 def restart_service(ctx: AppContext) -> None:

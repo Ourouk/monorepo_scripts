@@ -2,7 +2,7 @@
 
 ## What this repo is
 Two Python CLIs that sit one directory above a compose project root:
-- `devstack/` — a Rich TUI **package** for a `docker-compose.yml` (launch/relaunch/stop per profile, logs, restart a service, managed `/etc/hosts` block). The top-level `devstack.py` is a thin shim; `python -m devstack` is equivalent.
+- `devstack/` — a Rich TUI **package** for a `docker-compose.yml` (launch/relaunch/stop per profile, restart a service, managed `/etc/hosts` block). The top-level `devstack.py` is a thin shim; `python -m devstack` is equivalent.
 - `hostctl/hostsctl.py` — sibling helper that rewrites a delimited block in the system hosts file (stdlib only).
 
 Neither ships its own `docker-compose.yml`; the real compose file lives one level up at the project that uses these scripts. `test/samples/` ships two example compose files (Med2Go, PProFirst) used by the test scripts + configs.
@@ -12,10 +12,10 @@ Neither ships its own `docker-compose.yml`; the real compose file lives one leve
 ```bash
 # one-time
 uv venv .venv
-uv pip install --python .venv/bin/python rich pyyaml
+uv pip install --python .venv/bin/python -r requirements.txt
 ```
 
-`devstack` has `rich` + `PyYAML` as hard deps (no fallback parser). `hostsctl.py` is stdlib-only. No `requirements.txt` / `pyproject.toml` — the venv is the manifest.
+`devstack` has `rich` + `PyYAML` as hard deps (no fallback parser). `hostsctl.py` is stdlib-only. `requirements.txt` lists the runtime dependencies; there is no `pyproject.toml`.
 
 `build-essential`/`pip` is not available on this box; always go through `uv` for the venv.
 
@@ -62,17 +62,17 @@ devstack/
 ├── config.py        # stack.yaml -> Config (lazy singleton)
 ├── compose.py       # derive_profiles / load_stack (Stack)
 ├── docker.py        # compose command building, fetch_states, prerequisites
-├── actions.py       # launch / relaunch / stop / logs / restart
+├── actions.py       # launch / relaunch / stop / restart
 ├── navigation.py    # menu_entries + menu level transitions
 ├── hosts.py         # elevated /etc/hosts edits via hostctl
 └── ui/              # layout.py, dashboard.py, menu.py, styles.py
 ```
 
 - All profiles and services are **derived** from the compose file's `profiles:` keys — never hardcoded. Services with no `profiles:` key are treated as unprofiled and joined into every discovered profile.
-- Menu is two-level: main menu lets the user pick a profile (`{profile} profile`) which opens a sub-menu (Launch / Relaunch / Stop / `q` Back). The `hosts` entry opens a hosts sub-menu (Apply / Remove / Status). `q` in main quits.
+- Menu is two-level: main menu lets the user pick a profile (`{profile} profile`) which opens a sub-menu (Launch / Relaunch / Stop / `q` Back). The main menu also offers restart and stop-all actions. The `hosts` entry opens a hosts sub-menu (Apply / Remove / Status). `q` in main quits.
 - State and rendering are **separated**: the main loop polls `docker.fetch_states` into `AppState.states`, then explicitly updates the pure `ui.layout` renderables. Everything threads through an `AppContext(cfg, stack, state)` rather than module globals — the only module-level singletons are the lazy `get_config()` and the shared `console`.
 - `Live` owns one persistent alternate-screen `Layout` with explicit refreshes. The main loop updates and repaints the dashboard layout region after each poll and the menu region after navigation. Actions that produce output or spawn subprocesses exit the Live context first; pure state transitions (profile switch, back-to-main) stay inside Live.
-- Each action that spawns docker (launch/relaunch/stop, logs, restart, stop-all) is a no-op `run_attached` mock target for tests; mock `check_prerequisites` and `run_attached` to TUI-test without docker.
+- Each action that spawns docker (launch/relaunch/stop, restart, stop-all) is a no-op `run_attached` mock target for tests; mock `check_prerequisites` and `run_attached` to TUI-test without docker.
 
 ## Elevated hosts edits
 
@@ -91,7 +91,7 @@ devstack/
 - Ruff: keep `ruff check` green. Lambdas assigned to names trip E731 — use `def` inside loops instead.
 - Rich markup: keys in menu prompts use `[cyan][{key}][/cyan]` with `rich.markup.escape(...)` (literal `[q]` would be eaten as a style tag).
 - No comments added unless asked; no docstring bloat.
-- Don't add `commands.txt` or `requirements.txt` — the venv + Ruff are the contract.
+- Keep dependency changes synchronized with `requirements.txt`.
 
 ## Known gotchas
 

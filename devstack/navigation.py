@@ -30,7 +30,6 @@ def menu_entries(ctx: AppContext, level: str) -> list[tuple[str, str, str, Optio
                  lambda p=profile: enter_profile(ctx, p), False)
             )
         entries += [
-            ("l", "Follow logs", "profile or service", lambda: actions.follow_logs(ctx), True),
             ("r", "Restart service", "choose a service", lambda: actions.restart_service(ctx), True),
             ("x", "Stop everything", "docker compose down", lambda: actions.stop_all(ctx), True),
         ]

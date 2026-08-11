@@ -2,7 +2,7 @@
 
 Two Python CLIs that sit one directory above a compose project root:
 
-- **`devstack/`** — a Rich TUI package for a `docker-compose.yml`. Launches / relaunches / stops each derived profile, follows logs, restarts individual services, and (optionally) manages a managed block in `/etc/hosts`. Profiles and services are derived from each service's `profiles:` key — nothing is hardcoded. The top-level `devstack.py` is a thin shim over the package.
+- **`devstack/`** — a Rich TUI package for a `docker-compose.yml`. Launches / relaunches / stops each derived profile, restarts individual services, and (optionally) manages a managed block in `/etc/hosts`. Profiles and services are derived from each service's `profiles:` key — nothing is hardcoded. The top-level `devstack.py` is a thin shim over the package.
 - **`hostctl/hostsctl.py`** — sibling helper that rewrites a delimited block in the system hosts file. Stdlib only.
 
 Neither ships its own `docker-compose.yml`; the real compose file lives one level up at the project that uses these scripts.
@@ -11,7 +11,7 @@ Neither ships its own `docker-compose.yml`; the real compose file lives one leve
 
 ```bash
 uv venv .venv
-uv pip install --python .venv/bin/python rich pyyaml
+uv pip install --python .venv/bin/python -r requirements.txt
 ```
 
 `devstack.py` has `rich` + `PyYAML` as hard dependencies. `hostsctl.py` is stdlib-only.
