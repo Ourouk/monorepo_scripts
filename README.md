@@ -1,0 +1,38 @@
+# monorepo_scripts
+
+Two standalone Python CLIs that sit one directory above a compose project root:
+
+- **`stack.py`** — Rich TUI for a `docker-compose.yml`. Launches / relaunches / stops each derived profile, follows logs, restarts individual services, and (optionally) manages a managed block in `/etc/hosts`. Profiles and services are derived from each service's `profiles:` key — nothing is hardcoded.
+- **`hostctl/hostsctl.py`** — sibling helper that rewrites a delimited block in the system hosts file. Stdlib only.
+
+Neither ships its own `docker-compose.yml`; the real compose file lives one level up at the project that uses these scripts.
+
+## Setup
+
+```bash
+uv venv .venv
+uv pip install --python .venv/bin/python rich pyyaml
+```
+
+`stack.py` has `rich` + `PyYAML` as hard dependencies. `hostsctl.py` is stdlib-only.
+
+## Run
+
+```bash
+# Quick smoke tests against the sample compose files
+./test/run-example1.sh   # Med2Go
+./test/run-example2.sh   # PProFirst
+
+# Against your own project
+STACK_CONFIG=/path/to/your/stack.yaml .venv/bin/python stack.py
+```
+
+The `stack.yaml` (or `$STACK_CONFIG`) file holds only non-derivable settings — `compose_file`, optional `env_file`, `port_clash`, `refresh_interval`, optional `hosts:` block.
+
+## Heads-up about the sample `.env` files
+
+The env files in `test/samples/` (`test/samples/.env.example1`, `test/samples/.env.example2`) contain **random placeholder strings** for credentials (database passwords, AWS keys, Auth0 client IDs, etc.). They are **filler for tests only** — they are not real secrets and have no relation to any real tenant. Replace them before pointing a real stack at a real environment.
+
+## More
+
+See `AGENTS.md` for the full developer cheat sheet (architecture, menu structure, elevation flow on each OS, conventions, known gotchas).
