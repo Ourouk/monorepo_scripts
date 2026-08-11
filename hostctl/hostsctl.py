@@ -5,7 +5,7 @@ Stateless: reads hostctl.json from the current working directory and
 rewrites the managed block in the hosts file. No backups, no state.
 
 Configuration can also be supplied inline via --target-ip / --entry,
-which lets other tools (e.g. stack.py) drive hostsctl without creating
+which lets other tools (e.g. devstack.py) drive hostsctl without creating
 a temporary hostctl.json.
 """
 

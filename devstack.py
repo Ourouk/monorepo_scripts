@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-stack.py — interactive TUI helper for a docker compose development stack.
+devstack.py — interactive TUI helper for a docker compose development stack.
 
 Everything is derived from the compose file named in stack.yaml (compose_file):
 profiles and their services come straight from each service's `profiles:` key
@@ -11,7 +11,7 @@ service lists are hardcoded here.
 
 Dependencies: rich and PyYAML. Runs the same on Linux, macOS and Git-Bash/Windows:
 
-  pip install rich pyyaml && python3 stack.py   # or: python stack.py
+  pip install rich pyyaml && python3 devstack.py   # or: python devstack.py
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ import sys
 
 import yaml
 from rich.console import Console, Group
+from rich.columns import Columns
 from rich.live import Live
 from rich.markup import escape
 from rich.panel import Panel
@@ -178,13 +179,12 @@ def running_services(states: dict[str, dict], profile: str) -> list[str]:
 # Dashboard
 # ---------------------------------------------------------------------------
 
-def render_dashboard(states: dict[str, dict]) -> Group:
-    lines = [f"[bold]{STACK_NAME}[/bold]  [dim]({COMPOSE_FILE})[/dim]",
-             "[dim]──────────[/dim]" * 7]
+def render_dashboard(states: dict[str, dict]) -> Columns:
+    columns = []
     for profile in PROFILES:
         running = running_services(states, profile)
         badge = "[green]● up[/green]" if running else "[dim]○ down[/dim]"
-        lines.append(f"[bold]{profile.upper():6}[/bold] {badge}")
+        lines = [f"[bold]{profile.upper():6}[/bold] {badge}"]
         for svc in PROFILE_SERVICES[profile]:
             info = states.get(svc)
             if info is None:
@@ -197,8 +197,8 @@ def render_dashboard(states: dict[str, dict]) -> Group:
             else:
                 mark, txt = "[red]✗[/red]", f"[red]{info['status'] or 'exited'}[/red]"
             lines.append(f"    {mark} {svc:26} {txt}")
-        lines.append("")
-    return Group(*lines)
+        columns.append(Group(*lines))
+    return Columns(columns, equal=True, expand=True, padding=(0, 2))
 
 
 # ---------------------------------------------------------------------------
@@ -452,25 +452,32 @@ def render_menu(menu) -> Group:
     return Group(*lines)
 
 
-def render_layout() -> Group:
-    """Dashboard + menu grouped as a single Live renderable."""
-    level = CURRENT_MENU["level"]
+def render_menu_panel(level: str) -> Panel:
+    """Menu Panel for the given level (rendered above the live dashboard)."""
     menu = menu_entries(level)
     title = "Menu" if level == "main" else f"Menu — {level.split(':', 1)[1]}"
-    return Group(render_dashboard(fetch_states()),
-                 Panel(render_menu(menu), title=title, expand=False))
+    return Panel(render_menu(menu), title=title, expand=False)
+
+
+def render_title() -> Group:
+    """Static title line, rendered at the very top (above the menu)."""
+    return Group(f"[bold]{STACK_NAME}[/bold]  [dim]({COMPOSE_FILE})[/dim]",
+                 "[dim]──────────[/dim]" * 7)
 
 
 def main() -> None:
     check_prerequisites()
     refresh_per_second = 1.0 / REFRESH_INTERVAL
     while True:
-        with Live(render_layout(), console=console, auto_refresh=True,
+        with Live(console=console, auto_refresh=True,
                   refresh_per_second=refresh_per_second,
-                  get_renderable=render_layout) as live:
+                  get_renderable=lambda: render_dashboard(fetch_states())) as live:
+            live.console.print(render_title())
+            live.console.print(render_menu_panel(CURRENT_MENU["level"]))
             while True:
+                level = CURRENT_MENU["level"]
                 choice = ask("\n> ").lower()
-                item = next((m for m in menu_entries(CURRENT_MENU["level"])
+                item = next((m for m in menu_entries(level)
                             if m[0] == choice), None)
                 if item is None:
                     live.console.print("[red]Unknown choice.[/red]")
@@ -481,6 +488,8 @@ def main() -> None:
                     return
                 if getattr(fn, "_inside_live", False):
                     fn()
+                    if CURRENT_MENU["level"] != level:
+                        live.console.print(render_menu_panel(CURRENT_MENU["level"]))
                     continue
                 break
         fn()

@@ -1,5 +1,5 @@
-# Test config for stack.py — drives the PProFirst sample compose file.
-# Use via: STACK_CONFIG=test/stack.example2.yaml python3 stack.py
+# Test config for devstack.py — drives the PProFirst sample compose file.
+# Use via: STACK_CONFIG=test/stack.example2.yaml python3 devstack.py
 compose_file: test/samples/docker-compose.example2.yml
 env_file: test/samples/.env.example2
 port_clash:

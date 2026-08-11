@@ -1,4 +1,4 @@
-# stack.yaml — configuration for stack.py
+# stack.yaml — configuration for devstack.py
 #
 # Profiles and their service lists are NOT defined here — they are derived
 # from the compose file referenced below (each service's `profiles:` key).

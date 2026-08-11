@@ -2,7 +2,7 @@
 
 ## What this repo is
 Two standalone Python CLIs that sit one directory above a compose project root:
-- `stack.py` — Rich TUI for a `docker-compose.yml` (launch/relaunch/stop per profile, logs, restart a service, managed `/etc/hosts` block).
+- `devstack.py` — Rich TUI for a `docker-compose.yml` (launch/relaunch/stop per profile, logs, restart a service, managed `/etc/hosts` block).
 - `hostctl/hostsctl.py` — sibling helper that rewrites a delimited block in the system hosts file (stdlib only).
 
 Neither ships its own `docker-compose.yml`; the real compose file lives one level up at the project that uses these scripts. `test/samples/` ships two example compose files (Med2Go, PProFirst) used by the test scripts + configs.
@@ -15,7 +15,7 @@ uv venv .venv
 uv pip install --python .venv/bin/python rich pyyaml
 ```
 
-`stack.py` has `rich` + `PyYAML` as hard deps (no fallback parser). `hostsctl.py` is stdlib-only. No `requirements.txt` / `pyproject.toml` — the venv is the manifest.
+`devstack.py` has `rich` + `PyYAML` as hard deps (no fallback parser). `hostsctl.py` is stdlib-only. No `requirements.txt` / `pyproject.toml` — the venv is the manifest.
 
 `build-essential`/`pip` is not available on this box; always go through `uv` for the venv.
 
@@ -23,20 +23,20 @@ uv pip install --python .venv/bin/python rich pyyaml
 
 ```bash
 # lint (ruff is at /usr/bin/ruff, system-wide)
-ruff check stack.py hostctl/hostsctl.py
+ruff check devstack.py hostctl/hostsctl.py
 
 # syntax check
-.venv/bin/python -m py_compile stack.py hostctl/hostsctl.py
+.venv/bin/python -m py_compile devstack.py hostctl/hostsctl.py
 
 # quick sanity: read-only run that quits
 printf 'q\n' | ./test/run-example1.sh
 printf 'q\n' | ./test/run-example2.sh
 
 # run against a real compose file
-STACK_CONFIG=/path/to/your/stack.yaml .venv/bin/python stack.py
+STACK_CONFIG=/path/to/your/stack.yaml .venv/bin/python devstack.py
 ```
 
-`stack.py` checks that `docker` is on PATH and the daemon is running; it exits with a red error if not. For a pure TUI smoke test (no docker), mock `check_prerequisites = lambda: None`.
+`devstack.py` checks that `docker` is on PATH and the daemon is running; it exits with a red error if not. For a pure TUI smoke test (no docker), mock `check_prerequisites = lambda: None`.
 
 ## Config
 
@@ -58,7 +58,7 @@ STACK_CONFIG=/path/to/your/stack.yaml .venv/bin/python stack.py
 
 ## Elevated hosts edits
 
-`stack.py` shells out to `hostctl/hostsctl.py` (`hostctl_path` next to it) for Apply/Remove, passing config via `--target-ip` / `--entry` on argv (no temp file). Elevation is per-OS, prompting the user with the **native** auth UI:
+`devstack.py` shells out to `hostctl/hostsctl.py` (`hostctl_path` next to it) for Apply/Remove, passing config via `--target-ip` / `--entry` on argv (no temp file). Elevation is per-OS, prompting the user with the **native** auth UI:
 
 - **Linux:** `pkexec` (polkit popup) if available, else `sudo` (terminal prompt).
 - **macOS:** `osascript -e 'do shell script "…" with administrator privileges'` (native popup).
@@ -77,7 +77,7 @@ STACK_CONFIG=/path/to/your/stack.yaml .venv/bin/python stack.py
 
 ## Known gotchas
 
-- The repo does **not** contain a real `docker-compose.yml`; running `stack.py` against the default `stack.yaml` (`compose_file: docker-compose.yml`) will `FileNotFoundError` at import time. Always point `STACK_CONFIG` at a config whose `compose_file` exists, or use the test scripts.
+- The repo does **not** contain a real `docker-compose.yml`; running `devstack.py` against the default `stack.yaml` (`compose_file: docker-compose.yml`) will `FileNotFoundError` at import time. Always point `STACK_CONFIG` at a config whose `compose_file` exists, or use the test scripts.
 - `example2.yml` references many `${VAR}` (POSTGRES_USER, REDIS_HOST_PORT, etc.) which `docker compose` warns about as "not set" unless `env_file` is supplied. `test/stack.example2.yaml` is wired to `test/samples/.env.example2`.
 - `check_prerequisites` exits hard if `docker info` fails — no graceful "no daemon" mode.
 - `print()` in `run_attached` writes a real newline after the `$ …` echo; don't replace with `console.print("")` (ANSI leaks under `Live`).
