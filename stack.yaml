@@ -15,7 +15,7 @@ port_clash:
 refresh_interval: 5
 
 # Optional managed block in /etc/hosts (edited via hostsctl.py).
-# Uncomment and edit to enable the "hosts" sub-menu (Apply/Remove/Status).
+# Uncomment and edit to enable the "hosts" sub-menu (Apply/Remove).
 # hosts:
 #   target_ip: 127.0.0.1
 #   entries:
