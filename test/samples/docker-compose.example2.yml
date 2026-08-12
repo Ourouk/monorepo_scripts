@@ -220,7 +220,7 @@ services:
   # ---------- nursing-home ----------
 
   nursing-home-backend:
-    profiles: ["dev", "build"]
+    profiles: ["dev"]
     build:
       context: ./nursing-home-backend
     image: pprofirst/nursing-home-backend:dev
@@ -286,7 +286,7 @@ services:
     logging: *default-logging
 
   nursing-home-frontend:
-    profiles: ["dev", "build"]
+    profiles: ["dev"]
     build:
       context: ./nursing-home-frontend
       args:

@@ -1,9 +1,9 @@
-"""Compose actions: launch / relaunch / stop profiles and restart services."""
+"""Compose actions: launch / relaunch / stop / build profiles and restart services."""
 
 from __future__ import annotations
 
 from . import docker
-from .compose import Stack, is_build_profile
+from .compose import Stack
 from .config import Config
 from .console import console
 from .docker import compose_for, fetch_states, running_services
@@ -32,14 +32,11 @@ def _can_start_profile(ctx: AppContext, profile: str) -> bool:
     return _guard_port_clash(ctx.cfg, ctx.stack, profile, states)
 
 
-def _offer_recreate(ctx: AppContext, built: str) -> None:
+def _offer_recreate(ctx: AppContext) -> None:
     """After a successful build, offer to recreate the running profiles so the
     fresh images (same tags) are actually picked up."""
     states = fetch_states(ctx.cfg, ctx.stack.profiles)
-    running = [
-        p for p in ctx.stack.profiles
-        if p != built and not is_build_profile(p) and running_services(ctx.stack, states, p)
-    ]
+    running = [p for p in ctx.stack.profiles if running_services(ctx.stack, states, p)]
     if not running:
         return
     console.print("[yellow]Images rebuilt — running profiles still use the old ones.[/yellow]")
@@ -49,10 +46,10 @@ def _offer_recreate(ctx: AppContext, built: str) -> None:
 
 
 def build_profile(ctx: AppContext, profile: str) -> None:
-    """Build the images for a `build` profile (never started)."""
+    """Build the profile's images (services with a `build:` section)."""
     rc = docker.run_attached(ctx.cfg, compose_for(ctx.cfg, profile, "build"))
     if rc == 0:
-        _offer_recreate(ctx, profile)
+        _offer_recreate(ctx)
 
 
 def launch_profile(ctx: AppContext, profile: str) -> None:
