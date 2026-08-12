@@ -41,13 +41,14 @@ STACK_CONFIG=/path/to/stack.yaml .venv/bin/python devstack.py
 ## Commands
 
 ```bash
-ruff check devstack.py devstack/ hostctl/hostsctl.py
-.venv/bin/python -m py_compile devstack.py devstack/*.py devstack/ui/*.py
+.venv/bin/ruff check devstack.py devstack/ hostctl/hostsctl.py
+.venv/bin/python -m py_compile devstack.py devstack/*.py devstack/ui/*.py hostctl/hostsctl.py
+.venv/bin/python -m pytest test/
 printf 'q\n' | ./test/run-example1.sh
 printf 'q\n' | ./test/run-example2.sh
 ```
 
-There is no dedicated test suite. Docker smoke tests require Docker Compose v2 and a running daemon; the sample scripts use `test/samples/` and `test/stack.example{1,2}.yaml`.
+`pytest` (and `ruff`) come from `requirements-dev.txt` (`uv pip install --python .venv/bin/python -r requirements-dev.txt`). The unit suite in `test/` covers compose derivation, hosts block editing, config validation, state parsing and menu structure — it never touches Docker or `/etc/hosts`. Docker smoke tests require Docker Compose v2 and a running daemon; the sample scripts use `test/samples/` and `test/stack.example{1,2}.yaml`.
 
 ## Runtime Behavior
 

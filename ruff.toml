@@ -1,0 +1,11 @@
+# Ruff configuration shared by the CLI and CI.
+target-version = "py310"
+line-length = 100
+
+[lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+ignore = [
+    "E501",    # line length not enforced in this codebase
+    "BLE001",  # broad except in the two admin checks (returns False on failure)
+    "EXE001",  # hostsctl.py keeps a shebang for consistency even if invoked via python
+]

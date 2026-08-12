@@ -12,9 +12,12 @@ Neither ships its own `docker-compose.yml`; the real compose file lives one leve
 ```bash
 uv venv .venv
 uv pip install --python .venv/bin/python -r requirements.txt
+uv pip install --python .venv/bin/python -r requirements-dev.txt   # optional: pytest + ruff
 ```
 
 `devstack.py` has `rich` + `PyYAML` as hard dependencies. `hostsctl.py` is stdlib-only.
+
+Run the unit suite (no Docker or root needed) with `python -m pytest test/`, and lint with `ruff check devstack.py devstack/ hostctl/hostsctl.py`. A GitHub Actions workflow runs both on every push.
 
 For interactive container logs, use [lazydocker](https://github.com/jesseduffield/lazydocker).
 
