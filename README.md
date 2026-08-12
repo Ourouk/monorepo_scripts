@@ -31,9 +31,10 @@ For interactive container logs, use [lazydocker](https://github.com/jesseduffiel
 # Against your own project
 STACK_CONFIG=/path/to/your/stack.yaml .venv/bin/python devstack.py
 # or: STACK_CONFIG=... .venv/bin/python -m devstack
+# or, once installed as a package (uv pip install .): STACK_CONFIG=... devstack
 ```
 
-The `stack.yaml` (or `$STACK_CONFIG`) file holds only non-derivable settings — `compose_file`, optional `env_file`, `port_clash`, `refresh_interval`, optional `hosts:` block (whose entries are shown as clickable `https://` URLs above the menu once the block is applied to `/etc/hosts`).
+The `stack.yaml` (or `$STACK_CONFIG`) file holds only non-derivable settings — `compose_file`, optional `env_file`, `port_clash`, `refresh_interval`, optional `recreate_after_build` (auto-recreate running profiles after a build instead of asking), optional `hosts:` block (whose entries are shown as clickable `https://` URLs above the menu once the block is applied to `/etc/hosts`).
 
 ## Heads-up about the sample `.env` files
 
