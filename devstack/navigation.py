@@ -11,6 +11,7 @@ from collections.abc import Callable
 
 from . import actions, hosts
 from .compose import profile_has_buildable
+from .hosts import hosts_injected
 from .state import AppContext
 
 
@@ -38,6 +39,11 @@ def menu_entries(ctx: AppContext, level: str) -> list[tuple[str, str, str, Calla
                 ("h", "Manage hosts", f"{len(ctx.cfg.hosts['entries'])} entries",
                  lambda: enter_profile(ctx, "hosts"), False)
             )
+            if hosts_injected(ctx.stack.name):
+                entries.append(
+                    ("o", "Open hosts URLs", f"{len(ctx.cfg.hosts['entries'])} links in browser",
+                     lambda: actions.open_urls(ctx), False)
+                )
         entries.append(("q", "Quit", "", None, False))
         return entries
 
