@@ -27,13 +27,15 @@ def hosts_file_path() -> str:
     return "/etc/hosts"
 
 
-def hosts_injected(project: str) -> bool:
+def hosts_injected(project: str, path: str | None = None) -> bool:
     """True when the project's managed block is present in the hosts file."""
+    if path is None:
+        path = hosts_file_path()
     tag = f" [{project}]" if project else ""
     start = f"# --- hostsctl start{tag} ---"
     end = f"# --- hostsctl end{tag} ---"
     try:
-        with open(hosts_file_path(), encoding="utf-8", errors="replace") as fh:
+        with open(path, encoding="utf-8", errors="replace") as fh:
             content = fh.read()
     except OSError:
         return False
