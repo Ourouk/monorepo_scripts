@@ -16,16 +16,12 @@ import yaml
 from .config import get_config
 
 
-def is_build_profile(profile: str) -> bool:
-    """A profile named `build` only builds images — it never runs containers."""
-    return profile.lower() == "build"
-
-
 @dataclass
 class Stack:
     name: str
     profiles: list[str]
     profile_services: dict[str, list[str]]
+    buildable_services: set[str]
 
 
 def derive_profiles(compose: dict) -> tuple[list[str], dict[str, list[str]]]:
@@ -48,6 +44,16 @@ def derive_profiles(compose: dict) -> tuple[list[str], dict[str, list[str]]]:
     return list(profile_services), profile_services
 
 
+def buildable_services(compose: dict) -> set[str]:
+    """Service names that define a `build:` section (i.e. can be built)."""
+    return {svc for svc, cfg in compose.get("services", {}).items() if "build" in cfg}
+
+
+def profile_has_buildable(stack: Stack, profile: str) -> bool:
+    """True when a profile contains at least one service with a `build:` key."""
+    return any(svc in stack.buildable_services for svc in stack.profile_services[profile])
+
+
 def load_stack() -> Stack:
     cfg = get_config()
     with open(cfg.compose_file, encoding="utf-8") as f:
@@ -57,4 +63,9 @@ def load_stack() -> Stack:
         data.get("name")
         or os.path.splitext(os.path.basename(cfg.compose_file))[0]
     ).upper()
-    return Stack(name=name, profiles=profiles, profile_services=profile_services)
+    return Stack(
+        name=name,
+        profiles=profiles,
+        profile_services=profile_services,
+        buildable_services=buildable_services(data),
+    )

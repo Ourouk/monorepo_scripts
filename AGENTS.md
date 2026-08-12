@@ -52,8 +52,8 @@ There is no dedicated test suite. Docker smoke tests require Docker Compose v2 a
 ## Runtime Behavior
 
 - The main menu manages each derived profile, restarts a selected service, stops everything, optionally manages hosts, or quits.
-- A profile submenu provides launch, relaunch (`down` then `up -d`), stop, and back. A profile named `build` gets no submenu: its main-menu entry runs `docker compose --profile build build` directly, then offers to recreate running profiles (`up -d --force-recreate`) so the fresh images are picked up.
-- Launch/relaunch checks for other running profiles and asks before stopping them or starting despite a possible port clash. Build profiles skip this check (nothing runs).
+- A profile submenu provides launch, relaunch (`down` then `up -d`), stop, and back; when the profile contains at least one service with a `build:` section it also offers a build action (`docker compose --profile <name> build`, which only builds the buildable services in that profile). After a successful build devstack offers to recreate the running profiles (`up -d --force-recreate`) so the fresh images are picked up.
+- Launch/relaunch checks for other running profiles and asks before stopping them or starting despite a possible port clash. Building skips this check (nothing runs).
 - Interactive logs are intentionally not part of the TUI; recommend lazydocker instead.
 - Docker prerequisite failures exit with a red message. `hostctl` Apply/Remove use native elevation.
 
