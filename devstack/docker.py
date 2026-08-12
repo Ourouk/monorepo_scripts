@@ -103,7 +103,29 @@ def _record(states: dict[str, ContainerState], c: dict) -> None:
         status=c.get("Status", ""),
         exit_code=c.get("ExitCode", 0),
         health=c.get("Health", ""),
+        running_for=c.get("RunningFor", ""),
+        published_ports=_ports_text(c),
     )
+
+
+def _ports_text(c: dict) -> str:
+    """Compact rendering of the published ports, tolerant of compose version
+    drift (string PublishedPorts vs. a Ports list in older output)."""
+    published = c.get("PublishedPorts")
+    if isinstance(published, str):
+        return published
+    ports = c.get("Ports")
+    if isinstance(ports, list):
+        rendered = []
+        for p in ports:
+            if not isinstance(p, dict):
+                continue
+            host = p.get("IP") or ""
+            rendered.append(
+                f"{host + ':' if host else ''}{p.get('PublicPort')}->{p.get('PrivatePort')}/{p.get('Type')}"
+            )
+        return ", ".join(rendered)
+    return ""
 
 
 def running_services(stack, states: dict[str, ContainerState], profile: str) -> list[str]:

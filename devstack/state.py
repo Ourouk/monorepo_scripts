@@ -22,6 +22,8 @@ class ContainerState:
     status: str = ""
     exit_code: int = 0
     health: str = ""
+    running_for: str = ""
+    published_ports: str = ""
 
 
 @dataclass
