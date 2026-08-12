@@ -45,11 +45,11 @@ def menu_entries(ctx: AppContext, level: str) -> list[tuple[str, str, str, Optio
     if name == "hosts":
         return [
             ("a", "Apply hosts entries", f"write {len(ctx.cfg.hosts['entries'])} entries",
-             lambda: hosts.apply_entries(ctx.cfg), True),
+             lambda: hosts.apply_entries(ctx.cfg, ctx.stack.name), True),
             ("d", "Remove hosts entries", "remove managed block",
-             lambda: hosts.remove_entries(ctx.cfg), True),
+             lambda: hosts.remove_entries(ctx.cfg, ctx.stack.name), True),
             ("s", "Show hosts status", "check managed entries",
-             lambda: hosts.show_status(ctx.cfg), True),
+             lambda: hosts.show_status(ctx.cfg, ctx.stack.name), True),
             ("b", "Back", "", lambda: back_to_main(ctx), False),
         ]
     return [

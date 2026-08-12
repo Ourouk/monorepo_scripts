@@ -70,4 +70,4 @@ There is no dedicated test suite. Docker smoke tests require Docker Compose v2 a
 - The default `stack.yaml` points at `docker-compose.yml`, which is intentionally absent here; use a config whose `compose_file` exists.
 - `env_file` must be configured when Compose uses `${VAR}` values that are not otherwise exported.
 - Use `uv` for environment setup; `requirements.txt` contains `rich` and `PyYAML`. There is no `pyproject.toml`.
-- `hostctl/hostsctl.py` accepts inline `--target-ip` and repeated `--entry` arguments, or falls back to `hostctl.json` in the current directory.
+- `hostctl/hostsctl.py` accepts inline `--target-ip` and repeated `--entry` arguments, or falls back to `hostctl.json` in the current directory. An optional `--project` scopes the managed block markers; devstack always passes `ctx.stack.name` so each project owns a distinct block in `/etc/hosts`.
