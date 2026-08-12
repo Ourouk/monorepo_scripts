@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Callable, Optional
 
 from . import actions, hosts
+from .compose import is_build_profile
 from .state import AppContext
 
 
@@ -25,10 +26,16 @@ def menu_entries(ctx: AppContext, level: str) -> list[tuple[str, str, str, Optio
     if level == "main":
         entries = []
         for index, profile in enumerate(ctx.stack.profiles, 1):
-            entries.append(
-                (str(index), f"Manage {profile}", "launch / relaunch / stop",
-                 lambda p=profile: enter_profile(ctx, p), False)
-            )
+            if is_build_profile(profile):
+                entries.append(
+                    (str(index), f"Build {profile}", "docker compose build",
+                     lambda p=profile: actions.build_profile(ctx, p), True)
+                )
+            else:
+                entries.append(
+                    (str(index), f"Manage {profile}", "launch / relaunch / stop",
+                     lambda p=profile: enter_profile(ctx, p), False)
+                )
         entries += [
             ("r", "Restart service", "choose a service", lambda: actions.restart_service(ctx), True),
             ("x", "Stop everything", "docker compose down", lambda: actions.stop_all(ctx), True),
@@ -48,8 +55,6 @@ def menu_entries(ctx: AppContext, level: str) -> list[tuple[str, str, str, Optio
              lambda: hosts.apply_entries(ctx.cfg, ctx.stack.name), True),
             ("d", "Remove hosts entries", "remove managed block",
              lambda: hosts.remove_entries(ctx.cfg, ctx.stack.name), True),
-            ("s", "Show hosts status", "check managed entries",
-             lambda: hosts.show_status(ctx.cfg, ctx.stack.name), True),
             ("b", "Back", "", lambda: back_to_main(ctx), False),
         ]
     return [

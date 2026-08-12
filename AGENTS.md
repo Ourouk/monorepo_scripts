@@ -3,7 +3,7 @@
 ## Purpose
 
 - `devstack/` is a Rich TUI for Docker Compose profiles; `devstack.py` and `python -m devstack` are equivalent entry points.
-- `hostctl/hostsctl.py` is a separate stdlib-only helper for a managed block in `/etc/hosts`.
+- `hostctl/hostsctl.py` is a separate stdlib-only helper, run as root, that adds/removes DNS entries in a managed block of `/etc/hosts` from inline `--target-ip` / `--entry` arguments (no config file).
 - Profiles and services come from the target Compose file. Do not duplicate them in tool code.
 
 ## Quick Setup In Another Monorepo
@@ -52,10 +52,10 @@ There is no dedicated test suite. Docker smoke tests require Docker Compose v2 a
 ## Runtime Behavior
 
 - The main menu manages each derived profile, restarts a selected service, stops everything, optionally manages hosts, or quits.
-- A profile submenu provides launch, relaunch (`down` then `up -d`), stop, and back.
-- Launch/relaunch checks for other running profiles and asks before stopping them or starting despite a possible port clash.
+- A profile submenu provides launch, relaunch (`down` then `up -d`), stop, and back. A profile named `build` gets no submenu: its main-menu entry runs `docker compose --profile build build` directly, then offers to recreate running profiles (`up -d --force-recreate`) so the fresh images are picked up.
+- Launch/relaunch checks for other running profiles and asks before stopping them or starting despite a possible port clash. Build profiles skip this check (nothing runs).
 - Interactive logs are intentionally not part of the TUI; recommend lazydocker instead.
-- Docker prerequisite failures exit with a red message. `hostctl` Apply/Remove use native elevation; Status is non-elevated.
+- Docker prerequisite failures exit with a red message. `hostctl` Apply/Remove use native elevation.
 
 ## Architecture Constraints
 
@@ -70,4 +70,4 @@ There is no dedicated test suite. Docker smoke tests require Docker Compose v2 a
 - The default `stack.yaml` points at `docker-compose.yml`, which is intentionally absent here; use a config whose `compose_file` exists.
 - `env_file` must be configured when Compose uses `${VAR}` values that are not otherwise exported.
 - Use `uv` for environment setup; `requirements.txt` contains `rich` and `PyYAML`. There is no `pyproject.toml`.
-- `hostctl/hostsctl.py` accepts inline `--target-ip` and repeated `--entry` arguments, or falls back to `hostctl.json` in the current directory. An optional `--project` scopes the managed block markers; devstack always passes `ctx.stack.name` so each project owns a distinct block in `/etc/hosts`.
+- `hostctl/hostsctl.py` accepts inline `--target-ip` and repeated `--entry` arguments only (no config file). An optional `--project` scopes the managed block markers; devstack always passes `ctx.stack.name` so each project owns a distinct block in `/etc/hosts`.

@@ -16,6 +16,11 @@ import yaml
 from .config import get_config
 
 
+def is_build_profile(profile: str) -> bool:
+    """A profile named `build` only builds images — it never runs containers."""
+    return profile.lower() == "build"
+
+
 @dataclass
 class Stack:
     name: str

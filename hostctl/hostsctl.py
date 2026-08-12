@@ -1,23 +1,18 @@
 #!/usr/bin/env python3
-"""hostsctl.py - manage a small managed block in the system hosts file.
+"""hostsctl.py - add/remove DNS entries in the system hosts file.
 
-Stateless: reads hostctl.json from the current working directory and
-rewrites the managed block in the hosts file. No backups, no state.
-
-Configuration can also be supplied inline via --target-ip / --entry,
-which lets other tools (e.g. devstack.py) drive hostsctl without creating
-a temporary hostctl.json.
+External modification tool, meant to be run as root. Stateless: the managed
+block in the hosts file is rebuilt from the inline --target-ip / --entry
+arguments. No config file, no backups, no state.
 """
 
 import argparse
 import ipaddress
-import json
 import os
 import platform
 import re
 import sys
 
-CONFIG_FILE = "hostctl.json"
 START_MARKER = "# --- hostsctl start ---"
 END_MARKER = "# --- hostsctl end ---"
 
@@ -72,24 +67,6 @@ def validate_target_ip(value):
         return str(ipaddress.ip_address(value))
     except ValueError:
         sys.exit(f"error: 'target_ip' is not a valid IP address: {value!r}")
-
-
-def read_config(path):
-    if not os.path.exists(path):
-        sys.exit(f"error: {path} not found in current directory")
-    with open(path, encoding="utf-8") as fh:
-        try:
-            data = json.load(fh)
-        except json.JSONDecodeError as exc:
-            sys.exit(f"error: {path} is not valid JSON: {exc}")
-    if not isinstance(data, dict):
-        sys.exit(f"error: {path} must be a JSON object")
-    if "target_ip" not in data:
-        sys.exit(f"error: {path} is missing required field 'target_ip'")
-    target_ip = validate_target_ip(data["target_ip"])
-    entries = validate_entries(data.get("entries", []))
-    project = validate_project(data["project"]) if data.get("project") else None
-    return target_ip, entries, project
 
 
 def read_hosts(path):
@@ -162,61 +139,28 @@ def remove_action(path, to_stdout, project=None):
     print(f"remove: managed block removed from {path}")
 
 
-def status_action(target_ip, entries, path, project=None):
-    content = read_hosts(path)
-    _, _, found = split_block(content, project)
-    if project:
-        print(f"project: {project}")
-    print(f"hosts file: {path}")
-    print(f"managed block: {'present' if found else 'absent'}")
-    for entry in entries:
-        pattern = re.compile(
-            rf"^\s*{re.escape(target_ip)}\s+{re.escape(entry)}(?:\s|$)", re.MULTILINE
-        )
-        present = bool(pattern.search(content))
-        print(f"  {'ok' if present else 'missing'}  {entry}")
-
-
 def parse_args(argv):
     parser = argparse.ArgumentParser(
         prog="hostsctl.py",
-        description="Manage the managed block in the system hosts file.",
+        description="Add/remove DNS entries in the system hosts file. Run as root.",
     )
-    parser.add_argument("action", choices=["apply", "remove", "status"])
+    parser.add_argument("action", choices=["apply", "remove"])
     parser.add_argument("--stdout", action="store_true",
-                        help="write modified hosts to stdout instead of the file")
+                        help="print the resulting hosts content instead of writing")
     parser.add_argument("--target-ip",
-                        help="target IP address (overrides hostctl.json)")
+                        help="IP address to map the entries to (required for apply)")
     parser.add_argument("--entry", action="append", default=[],
-                        help="hosts entry to manage (repeatable)")
+                        help="hostname to add (repeatable)")
     parser.add_argument("--project", default=None,
                         help="project name scoping the managed block (optional)")
-    parser.add_argument("--config", default=None,
-                        help="path to hostctl.json (defaults to ./hostctl.json)")
     return parser.parse_args(argv)
-
-
-def resolve_config(ns):
-    if ns.target_ip is not None:
-        target_ip = validate_target_ip(ns.target_ip)
-        entries = validate_entries(ns.entry)
-        project = validate_project(ns.project) if ns.project else None
-        return target_ip, entries, project
-    config_path = ns.config or os.path.join(os.getcwd(), CONFIG_FILE)
-    target_ip, entries, project = read_config(config_path)
-    if ns.project:
-        project = validate_project(ns.project)
-    return target_ip, entries, project
 
 
 def main(argv):
     ns = parse_args(argv[1:])
-    action = ns.action
-    to_stdout = ns.stdout
-
     path = hosts_path()
 
-    if action != "status" and not to_stdout and not is_admin():
+    if not ns.stdout and not is_admin():
         if platform.system() == "Windows":
             sys.exit(
                 "error: administrator privileges required. Re-run from an elevated prompt."
@@ -226,14 +170,18 @@ def main(argv):
             + " ".join(argv[1:])
         )
 
-    target_ip, entries, project = resolve_config(ns)
+    target_ip = validate_target_ip(ns.target_ip) if ns.target_ip else None
+    entries = validate_entries(ns.entry)
+    project = validate_project(ns.project) if ns.project else None
 
-    if action == "apply":
-        apply_action(target_ip, entries, path, to_stdout, project)
-    elif action == "remove":
-        remove_action(path, to_stdout, project)
+    if ns.action == "apply":
+        if target_ip is None:
+            sys.exit("error: --target-ip is required for apply")
+        if not entries:
+            sys.exit("error: at least one --entry is required for apply")
+        apply_action(target_ip, entries, path, ns.stdout, project)
     else:
-        status_action(target_ip, entries, path, project)
+        remove_action(path, ns.stdout, project)
 
 
 if __name__ == "__main__":

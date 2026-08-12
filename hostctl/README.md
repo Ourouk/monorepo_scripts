@@ -1,49 +1,34 @@
 # hostsctl
 
-Manage a small, clearly-delimited block in your system hosts file from a single JSON config. Stateless, zero dependencies, stdlib only.
-
-## Install
-
-No install needed. Copy `hostsctl.py` into your project root and run it with `python3`. It reads `hostctl.json` from the current working directory.
-
-## Config
-
-Create `hostctl.json` in the project root:
-
-```json
-{
-  "target_ip": "127.0.0.1",
-  "entries": ["api.myapp.local", "app.myapp.local", "admin.myapp.local"]
-}
-```
-
-- `target_ip` — required, must be a valid IP address.
-- `entries` — array of hostnames; duplicates are dropped.
-- `project` — optional. When set, the managed block markers are scoped to this project (`# --- hostsctl start [PROJECT] ---`), so several projects can own separate blocks in the same hosts file. Default: plain, unscoped block as before.
+External tool to add/remove DNS entries in the system hosts file. Stateless, zero dependencies, stdlib only. **Run it as root** — it rewrites `/etc/hosts` (or the Windows hosts file).
 
 ## Usage
 
+Config comes only from inline arguments — no config file.
+
 ```
-python3 hostsctl.py <apply|remove|status> [--stdout]
+sudo python3 hostsctl.py apply --target-ip 127.0.0.1 --entry api.myapp.local --entry app.myapp.local [--project NAME]
+sudo python3 hostsctl.py remove [--project NAME]
 ```
 
 | Action | Effect |
 |---|---|
-| `apply` | Rebuilds the managed block at the end of the hosts file from the config. |
+| `apply` | Rebuilds the managed block at the end of the hosts file. Requires `--target-ip` and at least one `--entry`. |
 | `remove` | Deletes only the managed block. |
-| `status` | Shows the hosts file path and which entries are present. |
 
 | Flag | Effect |
 |---|---|
-| `--stdout` | Prints the resulting content to stdout instead of writing. |
-| `--project NAME` | Overrides `project` from the JSON config (or scopes the block when using inline `--target-ip` / `--entry`). |
+| `--stdout` | Prints the resulting content to stdout instead of writing the file (no root needed). |
+| `--target-ip IP` | IP address to map the entries to (required for `apply`). |
+| `--entry NAME` | Hostname to add (repeatable). |
+| `--project NAME` | Scopes the managed block to a project, so several projects own separate blocks in the same hosts file. |
 
-`apply` and `remove` write the real file and require root (`sudo python3 hostsctl.py apply` on Unix, an elevated prompt on Windows). `status` and `--stdout` work unprivileged.
+`apply` and `remove` write the real file and require root (`sudo` on Unix, an elevated prompt on Windows). `--stdout` works unprivileged.
 
 ## How it works
 
 - Hosts path auto-detected: `/etc/hosts` (Linux/macOS) or `C:\Windows\System32\drivers\etc\hosts` (Windows).
-- The managed block is delimited by `# --- hostsctl start ---` / `# --- hostsctl end ---` and always rebuilt fresh at the end of the file, so it can never go stale. With a `project`, the delimiters become `# --- hostsctl start [PROJECT] ---` / `# --- hostsctl end [PROJECT] ---`.
+- The managed block is delimited by `# --- hostsctl start ---` / `# --- hostsctl end ---` and always rebuilt fresh at the end of the file, so it can never go stale. With a `--project`, the delimiters become `# --- hostsctl start [NAME] ---` / `# --- hostsctl end [NAME] ---`.
 - `remove` only ever deletes the block matching the given scope: without `--project` it deletes the plain block, with `--project` only that project's block — other projects' blocks are untouched.
 - Everything outside the markers is left untouched, line-for-line. CRLF is normalized on read; output uses the platform newline.
 - Idempotent: running `apply` repeatedly produces identical output.
@@ -52,13 +37,10 @@ python3 hostsctl.py <apply|remove|status> [--stdout]
 
 ```bash
 # preview the change without writing
-python3 hostsctl.py apply --stdout
+python3 hostsctl.py apply --stdout --target-ip 127.0.0.1 --entry app.myapp.local
 
 # write it for real
-sudo python3 hostsctl.py apply
-
-# check what's in place
-python3 hostsctl.py status
+sudo python3 hostsctl.py apply --target-ip 127.0.0.1 --entry app.myapp.local --entry api.myapp.local
 
 # tear it down
 sudo python3 hostsctl.py remove
@@ -71,8 +53,7 @@ Resulting `/etc/hosts`:
 ::1         localhost ip6-localhost
 
 # --- hostsctl start ---
-127.0.0.1 api.myapp.local
 127.0.0.1 app.myapp.local
-127.0.0.1 admin.myapp.local
+127.0.0.1 api.myapp.local
 # --- hostsctl end ---
 ```

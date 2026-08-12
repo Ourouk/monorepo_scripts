@@ -28,6 +28,13 @@ def render_title(ctx: AppContext) -> Panel:
     )
 
 
+def render_links(ctx: AppContext) -> str:
+    """One line of clickable URLs for each configured hosts entry."""
+    urls = [f"https://{escape(entry)}" for entry in (ctx.cfg.hosts or {}).get("entries", [])]
+    links = "   ".join(f"[link={u}]{u}[/link]" for u in urls)
+    return f"[bold]Open:[/bold]  {links}" if links else ""
+
+
 def render_layout(ctx: AppContext) -> Layout:
     """Compose the full screen, pinning header/menu/footer so the Actions menu
     is always visible even when the dashboard would overflow the terminal."""
@@ -38,6 +45,7 @@ def render_layout(ctx: AppContext) -> Layout:
     layout.split_column(
         Layout(render_title(ctx), name="header", size=3),
         Layout(render_dashboard(ctx.stack, ctx.state.states), name="body", ratio=1, minimum_size=1),
+        Layout(render_links(ctx), name="links", size=1),
         Layout(menu, name="menu", size=len(menu_entries(ctx, level)) + 2),
         Layout(
             "[dim]Keys are case-insensitive · Ctrl+C exits · status refreshes automatically[/dim]",

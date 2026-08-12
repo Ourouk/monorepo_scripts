@@ -1,9 +1,9 @@
 """Managed /etc/hosts block via the sibling hostctl/hostsctl.py helper.
 
 Apply/Remove are elevated with the native per-OS auth UI (pkexec/sudo on Linux,
-osascript on macOS, a hidden elevated powershell on Windows). Status is always
-non-elevated. The block is scoped to the compose project name (stack.name) so
-concurrent projects own distinct blocks in the hosts file.
+osascript on macOS, a hidden elevated powershell on Windows). The block is
+scoped to the compose project name (stack.name) so concurrent projects own
+distinct blocks in the hosts file.
 """
 
 from __future__ import annotations
@@ -29,8 +29,6 @@ def _hosts_argv(cfg: Config, action: str, project: str) -> list[str]:
 
 
 def _spawn_hostsctl(cfg: Config, action: str, project: str) -> int:
-    if action == "status":
-        return subprocess.call(_hosts_argv(cfg, "status", project))
     if _is_admin():
         return subprocess.call(_hosts_argv(cfg, action, project))
     return subprocess.call(_elevated_hostsctl_argv(cfg, action, project))
@@ -60,10 +58,6 @@ def remove_entries(cfg: Config, project: str) -> None:
     rc = _spawn_hostsctl(cfg, "remove", project)
     if rc != 0:
         console.print(f"[red]hosts remove failed (exit {rc}).[/red]")
-
-
-def show_status(cfg: Config, project: str) -> None:
-    _spawn_hostsctl(cfg, "status", project)
 
 
 def _is_admin() -> bool:
