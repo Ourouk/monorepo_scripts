@@ -50,6 +50,20 @@ def test_main_menu_hosts_entry_only_when_configured() -> None:
     assert "h" in with_hosts
 
 
+def test_main_menu_open_urls_only_when_hosts_injected(monkeypatch) -> None:
+    monkeypatch.setattr("devstack.navigation.hosts_injected", lambda project: True)
+    ctx = _ctx(hosts={"target_ip": "127.0.0.1", "entries": ["api.local"]})
+    keys = {entry[0] for entry in menu_entries(ctx, "main")}
+    assert "o" in keys
+
+
+def test_main_menu_no_open_urls_when_not_injected(monkeypatch) -> None:
+    monkeypatch.setattr("devstack.navigation.hosts_injected", lambda project: False)
+    ctx = _ctx(hosts={"target_ip": "127.0.0.1", "entries": ["api.local"]})
+    keys = {entry[0] for entry in menu_entries(ctx, "main")}
+    assert "o" not in keys
+
+
 def test_profile_menu_with_build_action() -> None:
     entries = menu_entries(_ctx(), "profile:dev")
     keys = {entry[0] for entry in entries}
