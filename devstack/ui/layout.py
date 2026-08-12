@@ -43,11 +43,13 @@ def render_links(ctx: AppContext) -> str:
 
 
 def _render_body(ctx: AppContext) -> Group:
-    """Dashboard plus a banner when docker is unreachable or an action left a
-    notice, so stale states are explained instead of looking like "not created"."""
+    """Dashboard plus banners for the docker-error flag and the last action's
+    notice, so stale states are explained and actions give visible feedback."""
     panels = [render_dashboard(ctx.stack, ctx.state.states)]
     if ctx.state.docker_error:
         panels.insert(0, Panel(f"[red]⚠ {escape(ctx.state.docker_error)}[/red]", border_style="red"))
+    if ctx.state.notice:
+        panels.insert(0, Panel(ctx.state.notice, border_style="yellow"))
     return Group(*panels)
 
 

@@ -88,7 +88,7 @@ def main() -> None:
                 # Rich owns the live display; suspend it until they finish.
                 live.stop()
                 try:
-                    fn()
+                    state.notice = fn() or ""
                     pause()
                 finally:
                     live.start(refresh=True)
@@ -96,5 +96,7 @@ def main() -> None:
                     refresh_dashboard()
                     live.refresh()
             else:
-                fn()
+                state.notice = fn() or ""
                 refresh_menu()
+                refresh_dashboard()
+                live.refresh()

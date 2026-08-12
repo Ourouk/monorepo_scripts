@@ -16,7 +16,6 @@ import subprocess
 import sys
 
 from .config import ROOT, Config
-from .console import console
 
 HOSTSCTL_PATH = os.path.join(ROOT, "hostctl", "hostsctl.py")
 
@@ -77,16 +76,18 @@ def _elevated_hostsctl_argv(cfg: Config, action: str, project: str) -> list[str]
     return ["sudo", *_hosts_argv(cfg, action, project)]
 
 
-def apply_entries(cfg: Config, project: str) -> None:
+def apply_entries(cfg: Config, project: str) -> str | None:
     rc = _spawn_hostsctl(cfg, "apply", project)
     if rc != 0:
-        console.print(f"[red]hosts apply failed (exit {rc}).[/red]")
+        return f"[red]hosts apply failed (exit {rc}).[/red]"
+    return "[green]hosts entries applied.[/green]"
 
 
-def remove_entries(cfg: Config, project: str) -> None:
+def remove_entries(cfg: Config, project: str) -> str | None:
     rc = _spawn_hostsctl(cfg, "remove", project)
     if rc != 0:
-        console.print(f"[red]hosts remove failed (exit {rc}).[/red]")
+        return f"[red]hosts remove failed (exit {rc}).[/red]"
+    return "[green]hosts entries removed.[/green]"
 
 
 def _is_admin() -> bool:

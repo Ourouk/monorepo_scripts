@@ -22,7 +22,7 @@ def back_to_main(ctx: AppContext) -> None:
     ctx.state.menu_level = "main"
 
 
-def menu_entries(ctx: AppContext, level: str) -> list[tuple[str, str, str, Callable[[], None] | None, bool]]:
+def menu_entries(ctx: AppContext, level: str) -> list[tuple[str, str, str, Callable[[], str | None] | None, bool]]:
     if level == "main":
         entries = [
             (str(index), f"Manage {profile}", "launch / relaunch / stop / build",
