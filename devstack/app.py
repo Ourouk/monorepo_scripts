@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 
+import yaml
 from rich.live import Live
 
 from .compose import load_stack
@@ -17,9 +18,15 @@ from .ui.layout import render_layout, update_dashboard, update_links, update_men
 
 
 def main() -> None:
-    cfg = get_config()
-    stack = load_stack()
-    check_prerequisites(cfg)
+    try:
+        cfg = get_config()
+        stack = load_stack()
+        check_prerequisites(cfg)
+    except SystemExit:
+        raise
+    except (OSError, ValueError, yaml.YAMLError) as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise SystemExit(1)
 
     state = AppState()
     ctx = AppContext(cfg=cfg, stack=stack, state=state)
