@@ -26,6 +26,7 @@ def _ctx(hosts=None) -> AppContext:
         port_clash_message="clash",
         refresh_interval=5.0,
         hosts=hosts,
+        recreate_after_build=False,
     )
     return AppContext(cfg=cfg, stack=_stack(), state=AppState())
 

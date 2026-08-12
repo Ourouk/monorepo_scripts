@@ -26,6 +26,7 @@ def _cfg() -> Config:
         port_clash_message="clash",
         refresh_interval=5.0,
         hosts=None,
+        recreate_after_build=False,
     )
 
 

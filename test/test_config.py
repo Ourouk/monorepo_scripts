@@ -36,6 +36,16 @@ def test_load_config_with_hosts(tmp_path) -> None:
     assert cfg.hosts["entries"] == ["api.local"]
 
 
+def test_load_config_recreate_after_build_defaults_to_false(tmp_path) -> None:
+    cfg = load_config(_write(tmp_path))
+    assert cfg.recreate_after_build is False
+
+
+def test_load_config_recreate_after_build_opt_in(tmp_path) -> None:
+    cfg = load_config(_write(tmp_path, recreate_after_build=True))
+    assert cfg.recreate_after_build is True
+
+
 @pytest.mark.parametrize(
     "hosts",
     [

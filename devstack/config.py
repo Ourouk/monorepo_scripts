@@ -26,6 +26,7 @@ class Config:
     port_clash_message: str
     refresh_interval: float
     hosts: dict | None
+    recreate_after_build: bool
 
 
 def load_config(path: str = CONFIG_FILE) -> Config:
@@ -51,6 +52,7 @@ def load_config(path: str = CONFIG_FILE) -> Config:
         port_clash_message=raw["port_clash"]["message"],
         refresh_interval=float(raw.get("refresh_interval", 5)),
         hosts=hosts,
+        recreate_after_build=bool(raw.get("recreate_after_build", False)),
     )
 
 
