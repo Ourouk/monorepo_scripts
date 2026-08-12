@@ -14,8 +14,12 @@ port_clash:
 # Dashboard auto-refresh interval, in seconds.
 refresh_interval: 5
 
+# After a successful "build", recreate any running profile immediately so the
+# fresh images are picked up, without asking first. Default: false (ask).
+# recreate_after_build: true
+
 # Optional managed block in /etc/hosts (edited via hostsctl.py).
-# Uncomment and edit to enable the "hosts" sub-menu (Apply/Remove/Status).
+# Uncomment and edit to enable the "hosts" sub-menu (Apply/Remove).
 # hosts:
 #   target_ip: 127.0.0.1
 #   entries:

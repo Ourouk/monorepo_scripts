@@ -37,8 +37,8 @@ def derive_profiles(compose: dict) -> tuple[list[str], dict[str, list[str]]]:
         else:
             unprofiled.append(svc)
     if profile_services:
-        for prof in profile_services:
-            profile_services[prof].extend(unprofiled)
+        for services in profile_services.values():
+            services.extend(unprofiled)
     else:
         profile_services["default"] = unprofiled or list(services)
     return list(profile_services), profile_services

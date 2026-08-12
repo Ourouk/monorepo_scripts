@@ -53,7 +53,7 @@ def ask(prompt: str = "") -> str:
         return Prompt.ask(prompt, console=console).strip()
     except EOFError:
         print()
-        raise SystemExit(0)
+        raise SystemExit(0) from None
 
 
 def pause() -> None:

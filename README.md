@@ -12,9 +12,12 @@ Neither ships its own `docker-compose.yml`; the real compose file lives one leve
 ```bash
 uv venv .venv
 uv pip install --python .venv/bin/python -r requirements.txt
+uv pip install --python .venv/bin/python -r requirements-dev.txt   # optional: pytest + ruff
 ```
 
 `devstack.py` has `rich` + `PyYAML` as hard dependencies. `hostsctl.py` is stdlib-only.
+
+Run the unit suite (no Docker or root needed) with `python -m pytest test/`, and lint with `ruff check devstack.py devstack/ hostctl/hostsctl.py`. A GitHub Actions workflow runs both on every push.
 
 For interactive container logs, use [lazydocker](https://github.com/jesseduffield/lazydocker).
 
@@ -28,9 +31,10 @@ For interactive container logs, use [lazydocker](https://github.com/jesseduffiel
 # Against your own project
 STACK_CONFIG=/path/to/your/stack.yaml .venv/bin/python devstack.py
 # or: STACK_CONFIG=... .venv/bin/python -m devstack
+# or, once installed as a package (uv pip install .): STACK_CONFIG=... devstack
 ```
 
-The `stack.yaml` (or `$STACK_CONFIG`) file holds only non-derivable settings — `compose_file`, optional `env_file`, `port_clash`, `refresh_interval`, optional `hosts:` block (whose entries are shown as clickable `https://` URLs above the menu once the block is applied to `/etc/hosts`).
+The `stack.yaml` (or `$STACK_CONFIG`) file holds only non-derivable settings — `compose_file`, optional `env_file`, `port_clash`, `refresh_interval`, optional `recreate_after_build` (auto-recreate running profiles after a build instead of asking), optional `hosts:` block (whose entries are shown as clickable `https://` URLs above the menu once the block is applied to `/etc/hosts`).
 
 ## Heads-up about the sample `.env` files
 

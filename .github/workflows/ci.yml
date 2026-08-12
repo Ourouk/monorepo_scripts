@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+      - name: Lint
+        run: ruff check devstack.py devstack/ hostctl/hostsctl.py
+      - name: Compile
+        run: python -m py_compile devstack.py devstack/*.py devstack/ui/*.py hostctl/hostsctl.py
+      - name: Unit tests (no Docker required)
+        run: python -m pytest test/

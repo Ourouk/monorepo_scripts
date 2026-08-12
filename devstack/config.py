@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from typing import Optional
 
 import yaml
 
@@ -23,26 +22,41 @@ CONFIG_FILE = os.path.join(ROOT, os.environ.get("STACK_CONFIG", "stack.yaml"))
 class Config:
     config_path: str
     compose_file: str
-    env_file: Optional[str]
+    env_file: str | None
     port_clash_message: str
     refresh_interval: float
-    hosts: Optional[dict]
+    hosts: dict | None
+    recreate_after_build: bool
 
 
 def load_config(path: str = CONFIG_FILE) -> Config:
     with open(path, encoding="utf-8") as f:
         raw = yaml.safe_load(f) or {}
+    hosts = raw.get("hosts")
+    if hosts is not None:
+        if not isinstance(hosts, dict):
+            raise ValueError("'hosts' must be a mapping")
+        if not hosts.get("target_ip"):
+            raise ValueError("'hosts.target_ip' is required when 'hosts' is configured")
+        entries = hosts.get("entries")
+        if (
+            not isinstance(entries, list)
+            or not entries
+            or not all(isinstance(e, str) and e.strip() for e in entries)
+        ):
+            raise ValueError("'hosts.entries' must be a non-empty list of strings")
     return Config(
         config_path=path,
         compose_file=os.path.join(ROOT, raw["compose_file"]),
         env_file=os.path.join(ROOT, raw["env_file"]) if raw.get("env_file") else None,
         port_clash_message=raw["port_clash"]["message"],
         refresh_interval=float(raw.get("refresh_interval", 5)),
-        hosts=raw.get("hosts"),
+        hosts=hosts,
+        recreate_after_build=bool(raw.get("recreate_after_build", False)),
     )
 
 
-_config: Optional[Config] = None
+_config: Config | None = None
 
 
 def get_config() -> Config:

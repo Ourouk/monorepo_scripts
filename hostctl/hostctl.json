@@ -1,4 +1,0 @@
-{
-  "target_ip": "127.0.0.1",
-  "entries": ["api.myapp.local", "app.myapp.local", "admin.myapp.local"]
-}

@@ -12,6 +12,7 @@ import os
 import platform
 import re
 import sys
+import tempfile
 
 START_MARKER = "# --- hostsctl start ---"
 END_MARKER = "# --- hostsctl end ---"
@@ -76,11 +77,15 @@ def read_hosts(path):
 
 def split_block(content, project=None):
     """Return (before, after, found). before/after are the content on each
-    side of the managed block; found is whether the block is present.
+    side of the managed block; found is whether a block is present.
 
     When a project is given, only that project's block is matched; without
     one, only the plain (unscoped) block matches. Other projects' blocks are
-    left untouched."""
+    left untouched.
+
+    Repairs orphaned start markers: a start marker with no matching end is
+    treated as extending to the end of the file, so apply/remove replace it
+    instead of leaving a corrupted block (or appending a second one)."""
     start_marker, end_marker = _markers(project)
     start_match = re.search(rf"^{re.escape(start_marker)}$", content, re.MULTILINE)
     if not start_match:
@@ -88,11 +93,44 @@ def split_block(content, project=None):
     end_match = re.search(
         rf"^{re.escape(end_marker)}$", content[start_match.end() :], re.MULTILINE
     )
-    if not end_match:
-        return content, "", False
-    before = content[: start_match.start()]
-    after = content[start_match.end() + end_match.end() :]
-    return before, after, True
+    if end_match:
+        before = content[: start_match.start()]
+        after = content[start_match.end() + end_match.end() :]
+        return before, after, True
+    return content[: start_match.start()], "", True
+
+
+def _atomic_write(path, content):
+    """Atomically replace `path` with `content`.
+
+    The replacement is written to a temp file in the same directory and moved
+    over the target with os.replace, so a crash can never leave a half-written
+    hosts file. Symlinks are resolved first (some systems symlink /etc/hosts)
+    so the target file itself is replaced, not the link, and the original
+    permissions/ownership are preserved."""
+    real = os.path.realpath(path)
+    try:
+        st = os.stat(real)
+    except OSError:
+        st = None
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(real), prefix=".hostsctl-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(content)
+        if st is not None:
+            os.chmod(tmp, st.st_mode)
+            if hasattr(os, "chown"):
+                try:
+                    os.chown(tmp, st.st_uid, st.st_gid)
+                except OSError:
+                    pass
+        os.replace(tmp, real)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def build_block(target_ip, entries, project=None):
@@ -119,8 +157,7 @@ def apply_action(target_ip, entries, path, to_stdout, project=None):
     if to_stdout:
         sys.stdout.write(new_content)
         return
-    with open(path, "w", encoding="utf-8") as fh:
-        fh.write(new_content)
+    _atomic_write(path, new_content)
     print(f"apply: {len(entries)} entries written to {path}")
 
 
@@ -134,8 +171,7 @@ def remove_action(path, to_stdout, project=None):
     if to_stdout:
         sys.stdout.write(new_content)
         return
-    with open(path, "w", encoding="utf-8") as fh:
-        fh.write(new_content)
+    _atomic_write(path, new_content)
     print(f"remove: managed block removed from {path}")
 
 

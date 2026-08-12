@@ -7,10 +7,11 @@ hosts sub-menus. Entries carry (key, label, hint, callback, pause_after).
 
 from __future__ import annotations
 
-from typing import Callable, Optional
+from collections.abc import Callable
 
 from . import actions, hosts
 from .compose import profile_has_buildable
+from .hosts import hosts_injected
 from .state import AppContext
 
 
@@ -22,7 +23,7 @@ def back_to_main(ctx: AppContext) -> None:
     ctx.state.menu_level = "main"
 
 
-def menu_entries(ctx: AppContext, level: str) -> list[tuple[str, str, str, Optional[Callable[[], None]], bool]]:
+def menu_entries(ctx: AppContext, level: str) -> list[tuple[str, str, str, Callable[[], str | None] | None, bool]]:
     if level == "main":
         entries = [
             (str(index), f"Manage {profile}", "launch / relaunch / stop / build",
@@ -38,6 +39,11 @@ def menu_entries(ctx: AppContext, level: str) -> list[tuple[str, str, str, Optio
                 ("h", "Manage hosts", f"{len(ctx.cfg.hosts['entries'])} entries",
                  lambda: enter_profile(ctx, "hosts"), False)
             )
+            if hosts_injected(ctx.stack.name):
+                entries.append(
+                    ("o", "Open hosts URLs", f"{len(ctx.cfg.hosts['entries'])} links in browser",
+                     lambda: actions.open_urls(ctx), False)
+                )
         entries.append(("q", "Quit", "", None, False))
         return entries
 

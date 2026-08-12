@@ -22,12 +22,16 @@ class ContainerState:
     status: str = ""
     exit_code: int = 0
     health: str = ""
+    running_for: str = ""
+    published_ports: str = ""
 
 
 @dataclass
 class AppState:
     menu_level: str = "main"
     states: dict[str, ContainerState] = field(default_factory=dict)
+    docker_error: str = ""
+    notice: str = ""
 
 
 @dataclass

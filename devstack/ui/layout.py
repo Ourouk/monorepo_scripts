@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 
+from rich.console import Group
 from rich.layout import Layout
 from rich.markup import escape
 from rich.panel import Panel
@@ -41,6 +42,17 @@ def render_links(ctx: AppContext) -> str:
     return f"[bold]Open:[/bold]  {links}"
 
 
+def _render_body(ctx: AppContext) -> Group:
+    """Dashboard plus banners for the docker-error flag and the last action's
+    notice, so stale states are explained and actions give visible feedback."""
+    panels = [render_dashboard(ctx.stack, ctx.state.states)]
+    if ctx.state.docker_error:
+        panels.insert(0, Panel(f"[red]⚠ {escape(ctx.state.docker_error)}[/red]", border_style="red"))
+    if ctx.state.notice:
+        panels.insert(0, Panel(ctx.state.notice, border_style="yellow"))
+    return Group(*panels)
+
+
 def render_layout(ctx: AppContext) -> Layout:
     """Compose the full screen, pinning header/menu/footer so the Actions menu
     is always visible even when the dashboard would overflow the terminal."""
@@ -50,7 +62,7 @@ def render_layout(ctx: AppContext) -> Layout:
     layout = Layout()
     layout.split_column(
         Layout(render_title(ctx), name="header", size=3),
-        Layout(render_dashboard(ctx.stack, ctx.state.states), name="body", ratio=1, minimum_size=1),
+        Layout(_render_body(ctx), name="body", ratio=1, minimum_size=1),
         Layout(render_links(ctx), name="links", size=1),
         Layout(menu, name="menu", size=len(menu_entries(ctx, level)) + 2),
         Layout(
@@ -63,7 +75,7 @@ def render_layout(ctx: AppContext) -> Layout:
 
 
 def update_dashboard(ctx: AppContext, layout: Layout) -> None:
-    layout["body"].update(render_dashboard(ctx.stack, ctx.state.states))
+    layout["body"].update(_render_body(ctx))
 
 
 def update_links(ctx: AppContext, layout: Layout) -> None:
