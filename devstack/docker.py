@@ -77,7 +77,7 @@ def fetch_states(cfg: Config, profiles: list[str]) -> dict[str, ContainerState]:
         try:
             records = json.loads(text)
         except json.JSONDecodeError:
-            raise DockerError("unexpected docker compose ps output: not JSON")
+            raise DockerError("unexpected docker compose ps output: not JSON") from None
         for c in records:
             if isinstance(c, dict):
                 _record(states, c)

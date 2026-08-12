@@ -26,7 +26,7 @@ def main() -> None:
         raise
     except (OSError, ValueError, yaml.YAMLError) as exc:
         console.print(f"[red]{exc}[/red]")
-        raise SystemExit(1)
+        raise SystemExit(1) from None
 
     state = AppState()
     ctx = AppContext(cfg=cfg, stack=stack, state=state)

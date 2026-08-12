@@ -7,7 +7,7 @@ hosts sub-menus. Entries carry (key, label, hint, callback, pause_after).
 
 from __future__ import annotations
 
-from typing import Callable, Optional
+from collections.abc import Callable
 
 from . import actions, hosts
 from .compose import profile_has_buildable
@@ -22,7 +22,7 @@ def back_to_main(ctx: AppContext) -> None:
     ctx.state.menu_level = "main"
 
 
-def menu_entries(ctx: AppContext, level: str) -> list[tuple[str, str, str, Optional[Callable[[], None]], bool]]:
+def menu_entries(ctx: AppContext, level: str) -> list[tuple[str, str, str, Callable[[], None] | None, bool]]:
     if level == "main":
         entries = [
             (str(index), f"Manage {profile}", "launch / relaunch / stop / build",
