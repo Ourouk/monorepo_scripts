@@ -119,10 +119,11 @@ def _atomic_write(path, content):
             fh.write(content)
         if st is not None:
             os.chmod(tmp, st.st_mode)
-            try:
-                os.chown(tmp, st.st_uid, st.st_gid)
-            except OSError:
-                pass
+            if hasattr(os, "chown"):
+                try:
+                    os.chown(tmp, st.st_uid, st.st_gid)
+                except OSError:
+                    pass
         os.replace(tmp, real)
     except BaseException:
         try:
