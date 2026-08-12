@@ -64,9 +64,12 @@ def _elevated_hostsctl_argv(cfg: Config, action: str, project: str) -> list[str]
         apple = shell_cmd.replace("\\", "\\\\").replace('"', '\\"')
         return ["osascript", "-e", f'do shell script "{apple}" with administrator privileges']
     if os.name == "nt":
-        inner = " ".join(_quote(a) for a in _hosts_argv(cfg, action, project))
+        argv = _hosts_argv(cfg, action, project)
         return ["powershell", "-NoProfile", "-Command",
-                f"Start-Process python -ArgumentList '{inner}' -Verb RunAs -Wait -WindowStyle Hidden"]
+                "Start-Process "
+                f"-FilePath {_ps_string(argv[0])} "
+                f"-ArgumentList {_ps_array(argv[1:])} "
+                "-Verb RunAs -Wait -WindowStyle Hidden"]
     if shutil.which("pkexec"):
         return ["pkexec", *_hosts_argv(cfg, action, project)]
     return ["sudo", *_hosts_argv(cfg, action, project)]
@@ -96,3 +99,14 @@ def _is_admin() -> bool:
 
 def _quote(arg: str) -> str:
     return "'" + arg.replace("'", "'\\''") + "'"
+
+
+def _ps_string(arg: str) -> str:
+    """PowerShell single-quoted string literal (quotes are doubled inside)."""
+    return "'" + arg.replace("'", "''") + "'"
+
+
+def _ps_array(items: list[str]) -> str:
+    """PowerShell array literal: Start-Process re-quotes each element for the
+    child's command line, so paths containing spaces survive elevation."""
+    return "@(" + ", ".join(_ps_string(i) for i in items) + ")"
