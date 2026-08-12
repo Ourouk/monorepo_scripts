@@ -13,6 +13,7 @@ from rich.markup import escape
 from rich.panel import Panel
 
 from ..config import ROOT
+from ..hosts import hosts_injected
 from ..navigation import menu_entries
 from ..state import AppContext
 from .dashboard import render_dashboard
@@ -29,10 +30,15 @@ def render_title(ctx: AppContext) -> Panel:
 
 
 def render_links(ctx: AppContext) -> str:
-    """One line of clickable URLs for each configured hosts entry."""
-    urls = [f"https://{escape(entry)}" for entry in (ctx.cfg.hosts or {}).get("entries", [])]
+    """One line of clickable URLs for each hosts entry, but only while the
+    project's block is actually injected into the hosts file."""
+    if not ctx.cfg.hosts:
+        return ""
+    if not hosts_injected(ctx.stack.name):
+        return "[dim]hosts not injected — apply via [bold]h[/bold] to get clickable URLs[/dim]"
+    urls = [f"https://{escape(entry)}" for entry in ctx.cfg.hosts["entries"]]
     links = "   ".join(f"[link={u}]{u}[/link]" for u in urls)
-    return f"[bold]Open:[/bold]  {links}" if links else ""
+    return f"[bold]Open:[/bold]  {links}"
 
 
 def render_layout(ctx: AppContext) -> Layout:
@@ -58,6 +64,10 @@ def render_layout(ctx: AppContext) -> Layout:
 
 def update_dashboard(ctx: AppContext, layout: Layout) -> None:
     layout["body"].update(render_dashboard(ctx.stack, ctx.state.states))
+
+
+def update_links(ctx: AppContext, layout: Layout) -> None:
+    layout["links"].update(render_links(ctx))
 
 
 def update_menu(ctx: AppContext, layout: Layout) -> None:

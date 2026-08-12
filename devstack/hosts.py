@@ -9,6 +9,8 @@ distinct blocks in the hosts file.
 from __future__ import annotations
 
 import os
+import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -17,6 +19,28 @@ from .config import ROOT, Config
 from .console import console
 
 HOSTSCTL_PATH = os.path.join(ROOT, "hostctl", "hostsctl.py")
+
+
+def hosts_file_path() -> str:
+    if platform.system() == "Windows":
+        return r"C:\Windows\System32\drivers\etc\hosts"
+    return "/etc/hosts"
+
+
+def hosts_injected(project: str) -> bool:
+    """True when the project's managed block is present in the hosts file."""
+    tag = f" [{project}]" if project else ""
+    start = f"# --- hostsctl start{tag} ---"
+    end = f"# --- hostsctl end{tag} ---"
+    try:
+        with open(hosts_file_path(), encoding="utf-8", errors="replace") as fh:
+            content = fh.read()
+    except OSError:
+        return False
+    return bool(
+        re.search(rf"^{re.escape(start)}$", content, re.MULTILINE)
+        and re.search(rf"^{re.escape(end)}$", content, re.MULTILINE)
+    )
 
 
 def _hosts_argv(cfg: Config, action: str, project: str) -> list[str]:

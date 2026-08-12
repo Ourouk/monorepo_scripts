@@ -13,7 +13,7 @@ from .docker import check_prerequisites, fetch_states
 from .input import pause, read_key
 from .navigation import menu_entries
 from .state import AppContext, AppState
-from .ui.layout import render_layout, update_dashboard, update_menu
+from .ui.layout import render_layout, update_dashboard, update_links, update_menu
 
 
 def main() -> None:
@@ -37,6 +37,7 @@ def main() -> None:
         def refresh_dashboard() -> None:
             state.states = fetch_states(cfg, stack.profiles)
             update_dashboard(ctx, layout)
+            update_links(ctx, layout)
             live.refresh()
 
         def refresh_menu() -> None:

@@ -36,7 +36,7 @@ uv pip install --python .venv/bin/python -r requirements.txt
 STACK_CONFIG=/path/to/stack.yaml .venv/bin/python devstack.py
 ```
 
-`stack.yaml` supports `compose_file`, optional `env_file`, required `port_clash.message`, `refresh_interval` (dashboard polling seconds, default 5), and optional `hosts: {target_ip, entries}`. The hosts menu is hidden unless `hosts` is configured.
+`stack.yaml` supports `compose_file`, optional `env_file`, required `port_clash.message`, `refresh_interval` (dashboard polling seconds, default 5), and optional `hosts: {target_ip, entries}`. The hosts menu is hidden unless `hosts` is configured, and the clickable URLs above the menu only appear while that project's block is actually present in the hosts file (`devstack/hosts.py::hosts_injected`).
 
 ## Commands
 
