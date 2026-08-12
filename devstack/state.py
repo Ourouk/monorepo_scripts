@@ -28,6 +28,7 @@ class ContainerState:
 class AppState:
     menu_level: str = "main"
     states: dict[str, ContainerState] = field(default_factory=dict)
+    docker_error: str = ""
 
 
 @dataclass

@@ -9,7 +9,7 @@ from rich.live import Live
 from .compose import load_stack
 from .config import get_config
 from .console import console
-from .docker import check_prerequisites, fetch_states
+from .docker import DockerError, check_prerequisites, fetch_states
 from .input import pause, read_key
 from .navigation import menu_entries
 from .state import AppContext, AppState
@@ -23,7 +23,15 @@ def main() -> None:
 
     state = AppState()
     ctx = AppContext(cfg=cfg, stack=stack, state=state)
-    state.states = fetch_states(cfg, stack.profiles)
+
+    def fetch_into_state() -> None:
+        try:
+            state.states = fetch_states(cfg, stack.profiles)
+            state.docker_error = ""
+        except DockerError as exc:
+            state.docker_error = str(exc)
+
+    fetch_into_state()
     next_poll = time.monotonic() + cfg.refresh_interval
     layout = render_layout(ctx)
 
@@ -35,7 +43,6 @@ def main() -> None:
         vertical_overflow="crop",
     ) as live:
         def refresh_dashboard() -> None:
-            state.states = fetch_states(cfg, stack.profiles)
             update_dashboard(ctx, layout)
             update_links(ctx, layout)
             live.refresh()
@@ -52,6 +59,7 @@ def main() -> None:
                 return
 
             if choice is None:
+                fetch_into_state()
                 refresh_dashboard()
                 next_poll = time.monotonic() + cfg.refresh_interval
                 continue
@@ -77,6 +85,7 @@ def main() -> None:
                     pause()
                 finally:
                     live.start(refresh=True)
+                    fetch_into_state()
                     refresh_dashboard()
                     live.refresh()
             else:

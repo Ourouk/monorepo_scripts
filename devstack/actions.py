@@ -6,7 +6,7 @@ from . import docker
 from .compose import Stack
 from .config import Config
 from .console import console
-from .docker import compose_for, fetch_states, running_services
+from .docker import DockerError, compose_for, fetch_states, running_services
 from .input import choose, confirm
 from .state import AppContext, ContainerState
 
@@ -28,14 +28,22 @@ def _guard_port_clash(cfg: Config, stack: Stack, starting: str, states: dict[str
 
 
 def _can_start_profile(ctx: AppContext, profile: str) -> bool:
-    states = fetch_states(ctx.cfg, ctx.stack.profiles)
+    try:
+        states = fetch_states(ctx.cfg, ctx.stack.profiles)
+    except DockerError as exc:
+        console.print(f"[red]Cannot check running profiles: {exc}[/red]")
+        return False
     return _guard_port_clash(ctx.cfg, ctx.stack, profile, states)
 
 
 def _offer_recreate(ctx: AppContext) -> None:
     """After a successful build, offer to recreate the running profiles so the
     fresh images (same tags) are actually picked up."""
-    states = fetch_states(ctx.cfg, ctx.stack.profiles)
+    try:
+        states = fetch_states(ctx.cfg, ctx.stack.profiles)
+    except DockerError as exc:
+        console.print(f"[red]Cannot list running profiles: {exc}[/red]")
+        return
     running = [p for p in ctx.stack.profiles if running_services(ctx.stack, states, p)]
     if not running:
         return

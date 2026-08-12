@@ -12,6 +12,10 @@ from .console import console
 from .state import ContainerState
 
 
+class DockerError(Exception):
+    """Docker is not reachable or returned unusable output."""
+
+
 def compose_cmd(cfg: Config, *args: str) -> list[str]:
     cmd = ["docker", "compose", "-f", cfg.compose_file]
     if cfg.env_file:
@@ -53,13 +57,32 @@ def check_prerequisites(cfg: Config) -> None:
 
 
 def fetch_states(cfg: Config, profiles: list[str]) -> dict[str, ContainerState]:
-    """service name -> ContainerState for every profile container."""
+    """service name -> ContainerState for every profile container.
+
+    Raises DockerError when the daemon is unreachable or the compose output is
+    unusable, so callers can surface it instead of rendering "not created"."""
     out = subprocess.run(
         [*compose_cmd(cfg), *[f"--profile={p}" for p in profiles], "ps", "-a", "--format", "json"],
-        cwd=ROOT, capture_output=True, text=True,
+        cwd=ROOT, capture_output=True, text=True, check=False,
     )
+    if out.returncode != 0:
+        raise DockerError(
+            f"docker compose ps failed (exit {out.returncode})"
+            + (f": {out.stderr.strip()}" if out.stderr.strip() else "")
+        )
     states: dict[str, ContainerState] = {}
-    for line in out.stdout.splitlines():
+    text = out.stdout
+    if text.lstrip().startswith("["):
+        # Some compose versions emit a single JSON array instead of JSON lines.
+        try:
+            records = json.loads(text)
+        except json.JSONDecodeError:
+            raise DockerError("unexpected docker compose ps output: not JSON")
+        for c in records:
+            if isinstance(c, dict):
+                _record(states, c)
+        return states
+    for line in text.splitlines():
         line = line.strip()
         if not line:
             continue
@@ -67,13 +90,20 @@ def fetch_states(cfg: Config, profiles: list[str]) -> dict[str, ContainerState]:
             c = json.loads(line)
         except json.JSONDecodeError:
             continue
-        states[c.get("Service", "")] = ContainerState(
-            state=c.get("State", ""),
-            status=c.get("Status", ""),
-            exit_code=c.get("ExitCode", 0),
-            health=c.get("Health", ""),
-        )
+        _record(states, c)
     return states
+
+
+def _record(states: dict[str, ContainerState], c: dict) -> None:
+    service = c.get("Service", "")
+    if not service:
+        return
+    states[service] = ContainerState(
+        state=c.get("State", ""),
+        status=c.get("Status", ""),
+        exit_code=c.get("ExitCode", 0),
+        health=c.get("Health", ""),
+    )
 
 
 def running_services(stack, states: dict[str, ContainerState], profile: str) -> list[str]:
